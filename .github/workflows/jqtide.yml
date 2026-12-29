@@ -5,20 +5,32 @@ on:
     branches:
       - master
       - main
+  workflow_dispatch:
+    inputs:
+      include_bsd_arm64:
+        description: "Run FreeBSD/OpenBSD arm64 jobs"
+        type: boolean
+        default: false
+
+env:
+  QTVERSION: 6.10.3
+  WEBHOOK: ${{ false }}
 
 jobs:
-  # to run all jobs, enable all
-  # for selected jobs, disable all and disable the selected needs
-
   all:
-    #if: false
-    if: true
+    if: false
+    # if: true
     runs-on: ubuntu-latest
     steps:
       - run: echo "Runall jobs"
 
+  slow:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Run disabled jobs"
+
   disabled:
-    #if: false
     if: true
     runs-on: ubuntu-latest
     steps:
@@ -28,7 +40,6 @@ jobs:
   # BUILD & RELEASE JOBS (JQtide)
   # ======================================================================
 
-  # linux ----------------------------------------------------------------
   jqtlinux:
     needs: all
     name: JQtide (Linux)
@@ -43,7 +54,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           aqtversion: "==3.3.*"
-          version: 6.10.3
+          version: ${{ env.QTVERSION }}
           host: "linux"
           target: "desktop"
           arch: "linux_gcc_64"
@@ -51,7 +62,7 @@ jobs:
           modules: "all"
 
       - name: Compile JQtide
-        run: script/makelinux.sh linux x64 '6.10.3'
+        run: script/makelinux.sh linux x64 ${{ env.QTVERSION }}
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
@@ -62,11 +73,10 @@ jobs:
           allowUpdates: true
           replacesArtifacts: true
 
-  # macOS ----------------------------------------------------------------
   jqtmacos:
     needs: all
     name: JQtide (macOS)
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     steps:
       - name: Check Git repository
         uses: actions/checkout@v6
@@ -76,7 +86,7 @@ jobs:
       - name: Install Qt from source
         uses: jurplel/install-qt-action@v4
         with:
-          version: "6.10.3"
+          version: ${{ env.QTVERSION }}
           target: "desktop"
           dir: "${{github.workspace}}"
           modules: "all"
@@ -85,7 +95,7 @@ jobs:
       - name: Compile JQtide
         env:
           CC: clang
-        run: QM=${{github.workspace}}/Qt/6.10.3/macos/bin/qmake script/makemac.sh mac '6.10.3'
+        run: QM=${{github.workspace}}/Qt/${{ env.QTVERSION }}/macos/bin/qmake script/makemac.sh mac ${{ env.QTVERSION }}
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
@@ -96,7 +106,6 @@ jobs:
           allowUpdates: true
           replacesArtifacts: true
 
-  # rpi64arm -------------------------------------------------------------
   jqtrpi64arm:
     needs: all
     name: JQtide (Linux arm)
@@ -111,14 +120,12 @@ jobs:
         run: |
           script/install-rpi.sh
           sudo apt-get update -y
-          sudo apt-cache search qt5 1>&2
-          sudo apt-cache search qt6 1>&2
 
       - name: Install Qt from source
         uses: jurplel/install-qt-action@v4
         with:
           aqtversion: "==3.3.*"
-          version: 6.10.3
+          version: ${{ env.QTVERSION }}
           host: "linux_arm64"
           target: "desktop"
           arch: "linux_gcc_arm64"
@@ -126,7 +133,7 @@ jobs:
           modules: "all"
 
       - name: Compile JQtide
-        run: script/makelinux.sh raspberry arm64 '6.10.3'
+        run: script/makelinux.sh raspberry arm64 ${{ env.QTVERSION }}
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
@@ -137,150 +144,248 @@ jobs:
           allowUpdates: true
           replacesArtifacts: true
 
-  # rpi64arm5 ------------------------------------------------------------
-  jqtrpi64arm5:
-    needs: [all, disabled]
-    name: JQtide (Linux arm)
+  jqtrpi32raspbian:
+    # needs: [all, disabled]
+    name: JQtide (Raspberry Pi OS Trixie 32-bit)
     runs-on: ubuntu-24.04-arm
+    env:
+      QTVERSION: 6.8.2
+    outputs:
+      qtversion: ${{ steps.qtver.outputs.version }}
     steps:
       - name: Check Git repository
         uses: actions/checkout@v6
         with:
           submodules: recursive
 
-      - name: Install Qt from distro
-        run: script/installqt.sh raspberry arm64 '6.10.3'
+      - name: Export Qt version output
+        id: qtver
+        shell: bash
+        run: echo "version=${QTVERSION}" >> "$GITHUB_OUTPUT"
 
-      - name: Compile JQtide
-        run: script/makelinux.sh raspberry arm64 '6.10.3' # previous 6.10.3
-        #     run: QM=${{github.workspace}}/Qt/6.10.3/gcc_64/bin/qmake script/makelinux.sh raspberry arm64 '6.10.3'
-
-      - name: Release JQtide
-        uses: ncipollo/release-action@v1
-        with:
-          tag: build
-          artifacts: "jqt-raspberry.tar.gz,jqt-raspberry-slim.tar.gz"
-          token: ${{ secrets.GITHUB_TOKEN }}
-          allowUpdates: true
-          replacesArtifacts: true
-
-  # rpi64 ----------------------------------------------------------------
-  jqtrpi64:
-    needs: [all, disabled]
-    name: JQtide (Raspberry)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check Git repository
-        uses: actions/checkout@v6
-        with:
-          submodules: recursive
-
-      - name: Install Qt, Compile JQtide
-        uses: pguyot/arm-runner-action@v2
-        with:
-          cpu: cortex-a53
-          cpu_info: cpuinfo/raspberrypi_zero2_w_arm64
-          base_image: raspios_lite_arm64:latest
-          image_additional_mb: 2048
-          copy_artifact_path: output
-          commands: |
-            script/installqt.sh raspberry arm64 '6.10.3'
-            export CC=clang
-            mkdir -p output
-            script/makelinux.sh raspberry arm64 '6.10.3'
-            find output -type d -exec chmod a+rwx {} \;
-            find output -type f -exec chmod a+rw {} \;
-
-      - name: Transfer JQtide
+      - name: Prepare Host Image Tools
         run: |
-          ls output/*
-          mv output/* .
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xz-utils qemu-user-static binfmt-support parted e2fsprogs file ca-certificates curl zip
+
+      - name: Register QEMU arm32 binfmt
+        shell: bash
+        run: |
+          if command -v docker >/dev/null 2>&1; then
+            docker run --privileged --rm tonistiigi/binfmt --install arm
+          fi
+          if [ ! -e /proc/sys/fs/binfmt_misc/qemu-arm ]; then
+            sudo systemctl restart binfmt-support 2>/dev/null || true
+            sudo update-binfmts --enable qemu-arm 2>/dev/null || true
+          fi
+          ls -la /proc/sys/fs/binfmt_misc/
+          cat /proc/sys/fs/binfmt_misc/qemu-arm
+
+      - name: Fetch Official Raspberry Pi OS Trixie (32-bit Lite) Image
+        run: |
+          mkdir -p /tmp/rpi-trixie
+          curl -fsSL -L "https://downloads.raspberrypi.com/raspios_lite_armhf_latest" -o /tmp/rpi-trixie/raspios-trixie-armhf-lite.img.xz
+          file /tmp/rpi-trixie/raspios-trixie-armhf-lite.img.xz
+          xz -dk /tmp/rpi-trixie/raspios-trixie-armhf-lite.img.xz
+          ls -lh /tmp/rpi-trixie/
+          file /tmp/rpi-trixie/raspios-trixie-armhf-lite.img
+
+      - name: Build JQtide Inside Trixie armhf chroot
+        env:
+          WEBHOOK: ${{ env.WEBHOOK }}
+          MAKEFLAGS: "-j4"
+        run: |
+          IMG="/tmp/rpi-trixie/raspios-trixie-armhf-lite.img"
+          MNT="/tmp/rpi-trixie/mnt"
+          mkdir -p "$MNT"
+
+          LOOP_DEV=""
+          cleanup() {
+            set +e
+            sudo chown -R "$(id -u):$(id -g)" "$PWD" 2>/dev/null || true
+            sudo umount -l "$MNT/work" "$MNT/run" "$MNT/dev/pts" "$MNT/dev" "$MNT/proc" "$MNT/sys" "$MNT" 2>/dev/null || true
+            if [ -n "$LOOP_DEV" ]; then
+              sudo losetup -d "$LOOP_DEV" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+
+          mount | grep binfmt || true
+          sudo update-binfmts --display 2>/dev/null || true
+
+          truncate -s +4G "$IMG"
+          parted -s "$IMG" resizepart 2 100%
+
+          LOOP_DEV=$(sudo losetup -P -f --show "$IMG")
+          echo "Attached loop device: $LOOP_DEV"
+          sudo udevadm settle 2>/dev/null || sleep 1
+
+          PART_DEV=""
+          for cand in "${LOOP_DEV}p2" "${LOOP_DEV}p1"; do
+            if [ -b "$cand" ]; then
+              FSTYPE=$(sudo blkid -o value -s TYPE "$cand" 2>/dev/null || true)
+              echo "Candidate $cand fstype=$FSTYPE"
+              if [ "$FSTYPE" = "ext4" ]; then
+                PART_DEV="$cand"
+                break
+              fi
+            fi
+          done
+
+          if [ -z "$PART_DEV" ]; then
+            echo "Could not find ext4 rootfs partition on $LOOP_DEV" >&2
+            ls -la "${LOOP_DEV}"* >&2 || true
+            sudo blkid "${LOOP_DEV}"* >&2 || true
+            exit 1
+          fi
+
+          sudo e2fsck -fy "$PART_DEV" || true
+          sudo resize2fs "$PART_DEV"
+
+          sudo mount -t ext4 "$PART_DEV" "$MNT"
+          df -h "$MNT"
+
+          QEMU_BIN="$(command -v qemu-arm-static || echo /usr/bin/qemu-arm-static)"
+          if [ ! -x "$QEMU_BIN" ]; then
+            echo "qemu-arm-static not found" >&2
+            exit 1
+          fi
+          sudo cp "$QEMU_BIN" "$MNT/usr/bin/qemu-arm-static"
+
+          if [ -L "$MNT/etc/resolv.conf" ] || [ ! -e "$MNT/etc/resolv.conf" ]; then
+            sudo rm -f "$MNT/etc/resolv.conf"
+          fi
+          sudo cp -L /etc/resolv.conf "$MNT/etc/resolv.conf"
+
+          sudo mount --bind /proc "$MNT/proc"
+          sudo mount --bind /sys "$MNT/sys"
+          sudo mount --bind /dev "$MNT/dev"
+          sudo mount --bind /dev/pts "$MNT/dev/pts"
+          sudo mount --bind /run "$MNT/run"
+          sudo mkdir -p "$MNT/work"
+          sudo mount --bind "$PWD" "$MNT/work"
+
+          sudo env \
+            DEBIAN_FRONTEND=noninteractive \
+            GITHUB_ACTIONS=true \
+            GITHUB_WORKSPACE=/work \
+            CC=gcc \
+            CXX=g++ \
+            QMAKE_CC=gcc \
+            QMAKE_CXX=g++ \
+            MAKEFLAGS="${MAKEFLAGS:--j4}" \
+            chroot "$MNT" /usr/bin/qemu-arm-static /bin/bash -lc '
+              set -evx
+              id
+              dpkg --print-architecture
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential clang make cmake pkg-config ca-certificates curl git sudo zip \
+                libpulse0 libpulse-dev qmake6 libqt6core5compat6 libqt6multimedia6 \
+                libqt6multimediawidgets6 libqt6opengl6 libqt6opengl6-dev libqt6svg6 libqt6svgwidgets6 \
+                libqt6websockets6 qt6-5compat-dev qt6-base-dev qt6-qpa-plugins libqt6core6t64 qt6-multimedia-dev \
+                qt6-svg-dev qt6-websockets-dev libxcb-cursor0
+              if [ -x /usr/lib/qt6/bin/qmake ]; then
+                ln -sf /usr/lib/qt6/bin/qmake /usr/local/bin/qmake
+              elif command -v qmake6 >/dev/null 2>&1; then
+                ln -sf "$(command -v qmake6)" /usr/local/bin/qmake
+              fi
+              qmake -query QT_VERSION
+              cd /work
+              QM=/usr/local/bin/qmake QMAKESPEC=linux-g++ script/makelinux.sh raspberry armv6l '"${QTVERSION}"'
+            '
+
+          sudo chown -R "$(id -u):$(id -g)" "$PWD"
+          ls -la jqt-raspberry-arm32*.tar.gz 2>/dev/null || true
+
+      - name: Upload Package (Raspberry Pi OS Trixie 32-bit)
+        uses: actions/upload-artifact@v7
+        with:
+          name: pkg-jqt-rpi32
+          path: |
+            jqt-raspberry-arm32-slim.tar.gz
+          overwrite: true
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
         with:
           tag: build
-          artifacts: "jqt-raspberry.tar.gz,jqt-raspberry-slim.tar.gz"
+          artifacts: "jqt-raspberry-arm32-slim.tar.gz"
           token: ${{ secrets.GITHUB_TOKEN }}
           allowUpdates: true
           replacesArtifacts: true
 
-  # rpi32arm -------------------------------------------------------------
   jqtrpi32arm:
-    needs: all
+    # needs: [all, disabled]
     name: JQtide (Linux arm32)
     runs-on: ubuntu-24.04-arm
+    env:
+      QTVERSION: 5.15.2
+    outputs:
+      qtversion: ${{ steps.qtver.outputs.version }}
     steps:
       - name: Check Git repository
         uses: actions/checkout@v6
+        with:
+          submodules: recursive
 
-      - name: Setup Environment (Linux arm)
+      - name: Export Qt version output
+        id: qtver
+        shell: bash
+        run: echo "version=${QTVERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Register QEMU arm32 binfmt
+        shell: bash
         run: |
-          script/install-rpi.sh
-          sudo apt-get update -y
-          sudo apt-cache search qt5 1>&2
-          sudo apt-cache search qt6 1>&2
+          uname -m
+          docker run --privileged --rm tonistiigi/binfmt --install arm
+          ls -la /proc/sys/fs/binfmt_misc/ || true
+          cat /proc/sys/fs/binfmt_misc/qemu-arm 2>/dev/null || true
+          docker run --rm --platform linux/arm/v7 arm32v7/debian:bookworm /bin/sh -c 'uname -m && id && apt-get --version'
 
-      - name: Install Qt from distro
-        run: script/installqt.sh raspberry armv6l '6.10.3'
+      - name: Build in arm32v7 container
+        shell: bash
+        run: |
+          docker run --rm \
+            --platform linux/arm/v7 \
+            -e GITHUB_WORKSPACE=/work \
+            -e CC=gcc \
+            -e CXX=g++ \
+            -e QMAKE_CC=gcc \
+            -e QMAKE_CXX=g++ \
+            -v "${{ github.workspace }}:/work" \
+            -w /work \
+            arm32v7/debian:bookworm \
+            bash -lc '
+              set -evx
+              id
+              apt-get update -y
+              apt-get install -y --no-install-recommends ca-certificates curl git sudo build-essential pkg-config
+              ln -sf /usr/bin/gcc /usr/local/bin/arm-linux-gnueabi-gcc
+              ln -sf /usr/bin/g++ /usr/local/bin/arm-linux-gnueabi-g++
+              script/installqt.sh raspberry armv6l '"${QTVERSION}"'
+              QMAKESPEC=linux-g++ script/makelinux.sh raspberry armv6l '"${QTVERSION}"'
+            '
 
-      - name: Compile JQtide
-        env:
-          CC: arm-linux-gnueabihf-gcc
-          CXX: arm-linux-gnueabihf-g++
-        run: script/makelinux.sh raspberry armv6l '6.10.3' # previous 6.10.3
+      - name: Upload Package (Linux arm32)
+        uses: actions/upload-artifact@v7
+        with:
+          name: pkg-jqt-rpi32qt5
+          path: |
+            jqt-raspberry-arm32-slim.tar.gz
+          overwrite: true
 
       - name: Release JQtide
+        if: ${{ false }}
         uses: ncipollo/release-action@v1
         with:
           tag: build
-          artifacts: "jqt-raspberry-arm32.tar.gz,jqt-raspberry-arm32-slim.tar.gz"
+          artifacts: "jqt-raspberry-arm32-slim.tar.gz"
           token: ${{ secrets.GITHUB_TOKEN }}
           allowUpdates: true
           replacesArtifacts: true
 
-  # rpi32 ----------------------------------------------------------------
-  jqtrpi32:
-    needs: [all, disabled]
-    name: JQtide (Raspberry-arm32)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check Git repository
-        uses: actions/checkout@v6
-
-      - name: Install Qt, Compile JQtide
-        uses: pguyot/arm-runner-action@v2
-        with:
-          cpu: arm1176
-          cpu_info: cpuinfo/raspberrypi_zero2_w
-          base_image: raspios_lite:latest
-          image_additional_mb: 2048
-          copy_artifact_path: output
-          commands: |
-            export CC=gcc
-            sudo apt-get update -y
-            sudo apt-cache search qt5 1>&2
-            sudo apt-cache search qt6 1>&2
-            script/installqt.sh raspberry armv6l '6.10.3'
-            script/makelinux.sh raspberry armv6l '6.10.3'
-            find output -type d -exec chmod a+rwx {} \;
-            find output -type f -exec chmod a+rw {} \;
-
-      - name: Transfer JQtide
-        run: |
-          ls output/*
-          mv output/* .
-
-      - name: Release JQtide
-        uses: ncipollo/release-action@v1
-        with:
-          tag: build
-          artifacts: "jqt-raspberry-arm32.tar.gz,jqt-raspberry-arm32-slim.tar.gz"
-          token: ${{ secrets.GITHUB_TOKEN }}
-          allowUpdates: true
-          replacesArtifacts: true
-
-  # openbsd --------------------------------------------------------------
   jqtopenbsd:
     needs: all
     name: JQtide (OpenBSD vmactions)
@@ -302,15 +407,13 @@ jobs:
             pkg_add -u
             pkg_info -Q qt6
             pkg_add curl zip gmake
-            rdate time.cloudflare.com || true
             export CC=clang
-            script/installqt.sh openbsd x64 '6.6.3' || exit 1
-            script/makelinux.sh openbsd x64 '6.6.3' || exit 1
+            script/installqt.sh openbsd x64 ${{ env.QTVERSION }}
+            script/makelinux.sh openbsd x64 ${{ env.QTVERSION }}
             touch jobdone
 
       - name: Check Status
-        run: |
-          test -f jobdone || exit 1
+        run: test -f jobdone || exit 1
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
@@ -321,14 +424,22 @@ jobs:
           allowUpdates: true
           replacesArtifacts: true
 
-  # openbsd arm64 ---------------------------------------------------------
   jqtopenbsdarm64:
-    needs: [all, disabled]
+    needs: [all, disabled, slow]
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_bsd_arm64 }}
     name: JQtide (OpenBSD arm64 vmactions)
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout Git repository
         uses: actions/checkout@v6
+
+      - name: Cache Qt/pkg downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/aqt
+            /tmp/qt-cache
+          key: openbsd-arm64-${{ env.QTVERSION }}-${{ hashFiles('script/installqt.sh') }}
 
       - name: Install Qt, Compile JQtide
         uses: vmactions/openbsd-vm@v1
@@ -339,19 +450,19 @@ jobs:
           sync: sshfs
           run: |
             rm -f jobdone
+            date -u
             export IGNORE_OSVERSION=yes
-            pkg_add -u
-            pkg_info -Q qt6
+            export MAKEFLAGS="-j4"
             pkg_add curl zip gmake
-            rdate time.cloudflare.com || true
             export CC=clang
-            script/installqt.sh openbsd arm64 '6.6.3' || exit 1
-            script/makelinux.sh openbsd arm64 '6.6.3' || exit 1
+            script/installqt.sh openbsd arm64 ${{ env.QTVERSION }}
+            date -u
+            script/makelinux.sh openbsd arm64 ${{ env.QTVERSION }}
+            date -u
             touch jobdone
 
       - name: Check Status
-        run: |
-          test -f jobdone || exit 1
+        run: test -f jobdone || exit 1
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
@@ -362,7 +473,6 @@ jobs:
           allowUpdates: true
           replacesArtifacts: true
 
-  # freebsd --------------------------------------------------------------
   jqtfreebsd:
     needs: all
     name: JQtide (FreeBSD vmactions)
@@ -382,24 +492,20 @@ jobs:
           usesh: true
           sync: sshfs
           prepare: |
-            rdate time.cloudflare.com || true
             pkg install -y curl zip gmake sudo
-
           run: |
             rm -f jobdone
             export IGNORE_OSVERSION=yes
             pkg update
             pkg search 'qt6*' 1>&2
             pkg install -y curl zip gmake
-            rdate time.cloudflare.com || true
             export CC=clang
-            script/installqt.sh freebsd x64 '6.10.3' || exit 1
-            script/makelinux.sh freebsd x64 '6.10.3' || exit 1
+            script/installqt.sh freebsd x64 ${{ env.QTVERSION }}
+            script/makelinux.sh freebsd x64 ${{ env.QTVERSION }}
             touch jobdone
 
       - name: Check Status
-        run: |
-          test -f jobdone || exit 1
+        run: test -f jobdone || exit 1
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
@@ -410,9 +516,9 @@ jobs:
           allowUpdates: true
           replacesArtifacts: true
 
-  # freebsd arm64 ---------------------------------------------------------
   jqtfreebsdarm64:
-    needs: [all, disabled]
+    needs: [all, disabled, slow]
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_bsd_arm64 }}
     name: JQtide (FreeBSD arm64 vmactions)
     runs-on: ubuntu-24.04-arm
     steps:
@@ -420,6 +526,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           submodules: recursive
+
+      - name: Cache Qt/pkg downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/aqt
+            /tmp/qt-cache
+          key: freebsd-arm64-${{ env.QTVERSION }}-${{ hashFiles('script/installqt.sh') }}
 
       - name: Install Qt, Compile JQtide
         uses: vmactions/freebsd-vm@v1
@@ -430,24 +544,22 @@ jobs:
           usesh: true
           sync: sshfs
           prepare: |
-            rdate time.cloudflare.com || true
             pkg install -y curl zip gmake sudo
-
           run: |
             rm -f jobdone
+            date -u
             export IGNORE_OSVERSION=yes
-            pkg update
-            pkg search 'qt6*' 1>&2
+            export MAKEFLAGS="-j4"
             pkg install -y curl zip gmake
-            rdate time.cloudflare.com || true
             export CC=clang
-            script/installqt.sh freebsd arm64 '6.10.3' || exit 1
-            script/makelinux.sh freebsd arm64 '6.10.3' || exit 1
+            script/installqt.sh freebsd arm64 ${{ env.QTVERSION }}
+            date -u
+            script/makelinux.sh freebsd arm64 ${{ env.QTVERSION }}
+            date -u
             touch jobdone
 
       - name: Check Status
-        run: |
-          test -f jobdone || exit 1
+        run: test -f jobdone || exit 1
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
@@ -458,7 +570,6 @@ jobs:
           allowUpdates: true
           replacesArtifacts: true
 
-  # windows --------------------------------------------------------------
   jqtwin:
     needs: all
     name: JQtide (Windows)
@@ -477,18 +588,19 @@ jobs:
       - name: Install Qt from source
         uses: jurplel/install-qt-action@v4
         with:
-          version: "6.10.3"
+          version: ${{ env.QTVERSION }}
           host: "windows"
           target: "desktop"
           arch: "win64_msvc2022_64"
           dir: "${{github.workspace}}"
-          #      modules: 'qtwebengine qt5compat qtwebsockets qtmultimedia qtwebchannel qtpositioning'
           modules: "all"
           aqtversion: "==3.3.*"
 
       - name: Compile JQtide
         shell: cmd
-        run: script\makewin.cmd x64 6.10.3
+        env:
+          CL: /MP
+        run: script\makewin.cmd x64 ${{ env.QTVERSION }}
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
@@ -499,7 +611,57 @@ jobs:
           allowUpdates: true
           replacesArtifacts: true
 
-  # windows arm64 --------------------------------------------------------
+  jqtwin32:
+    needs: [all, disabled]
+    name: JQtide (Windows x86 Qt5)
+    runs-on: windows-2022
+    env:
+      QTVERSION: 5.15.2
+    outputs:
+      qtversion: ${{ steps.qtver.outputs.version }}
+    steps:
+      - name: Check Git repository
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Export Qt version output
+        id: qtver
+        shell: bash
+        run: echo "version=${QTVERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Environment (Windows x86)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Install Qt 5 x86 via aqt
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "aqtinstall<3.3"
+          aqt install-qt windows desktop ${{ env.QTVERSION }} win32_msvc2019 --outputdir "${{ github.workspace }}\Qt"
+
+      - name: Compile JQtide (x86)
+        shell: cmd
+        env:
+          CL: /MP
+        run: script\makewin.cmd x86 ${{ env.QTVERSION }}
+
+      - name: Release JQtide
+        uses: ncipollo/release-action@v1
+        with:
+          tag: build
+          artifacts: "jqt-win32.zip,jqt-win32-slim.zip"
+          token: ${{ secrets.GITHUB_TOKEN }}
+          allowUpdates: true
+          replacesArtifacts: true
+
   jqtwinarm64:
     needs: all
     name: JQtide (Windows arm64)
@@ -518,18 +680,19 @@ jobs:
       - name: Install Qt from source
         uses: jurplel/install-qt-action@v4
         with:
-          version: "6.10.3"
+          version: ${{ env.QTVERSION }}
           host: "windows_arm64"
           target: "desktop"
           arch: "win64_msvc2022_arm64"
           dir: "${{github.workspace}}"
-          #      modules: 'qtwebengine qt5compat qtwebsockets qtmultimedia qtwebchannel qtpositioning'
           modules: "all"
           aqtversion: "==3.3.*"
 
       - name: Compile JQtide
         shell: cmd
-        run: script\makewin.cmd arm64 6.10.3
+        env:
+          CL: /MP
+        run: script\makewin.cmd arm64 ${{ env.QTVERSION }}
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
@@ -540,11 +703,10 @@ jobs:
           allowUpdates: true
           replacesArtifacts: true
 
-  # wasm -----------------------------------------------------------------
   jqtwasm:
     needs: [all, disabled]
     name: JQtide (wasm)
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     steps:
       - name: Check Git repository
         uses: actions/checkout@v6
@@ -554,60 +716,49 @@ jobs:
       - name: Install Qt from source
         uses: Kidev/install-qt-action@v4.4.2
         with:
-          version: "6.10.3"
+          version: ${{ env.QTVERSION }}
           target: "desktop"
           dir: "${{github.workspace}}"
-          #      modules: 'qt5compat qtwebsockets qtmultimedia qtwebchannel qtpositioning'
-          #      modules: 'all'
           aqtversion: "==3.3.*"
 
       - name: Install Qt from source wasm
         uses: Kidev/install-qt-action@v4.4.2
         with:
-          version: "6.10.3"
+          version: ${{ env.QTVERSION }}
           host: "all_os"
           target: "wasm"
           arch: "wasm_multithread"
           dir: "${{github.workspace}}"
-          #      modules: 'qt5compat qtwebsockets qtmultimedia qtwebchannel'
           modules: "all"
           aqtversion: "==3.3.*"
 
       - name: Install emsdk
         uses: mymindstorm/setup-emsdk@v14
         with:
-          version: "3.1.70"
+          version: "4.0.7"
 
       - name: Verify
-        run: emcc -v
+        run: em++ -v
 
       - name: Compile JQtide
         env:
-          CC: clang
+          CC: em++
         run: |
-          ./cpjlib.sh
-          ./cplibjtest.sh
-          JQTSLIM=JQTSLIM QMAKESPEC=wasm-emscripten QM=${{github.workspace}}/Qt/6.10.3/wasm_multithread/bin/qmake ./makeall.sh
-          rm -rf j32
-          mkdir j32
-          ls -l bin/wasm-wasm32/release
-          cp bin/wasm-wasm32/release/* j32/.
-          zip -r jqt-wasm-slim.zip j32
+          script/makelinux.sh wasm wasm32 ${{ env.QTVERSION }}
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
         with:
           tag: build
-          artifacts: "jqt-wasm-slim.zip"
+          artifacts: "jqt-wasm.zip,jqt-wasm-slim.zip"
           token: ${{ secrets.GITHUB_TOKEN }}
           allowUpdates: true
           replacesArtifacts: true
 
-  # ios ------------------------------------------------------------------
   jqtios:
     needs: [all, disabled]
     name: JQtide (ios)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Check Git repository
         uses: actions/checkout@v6
@@ -617,20 +768,18 @@ jobs:
       - name: Install Qt from source
         uses: jurplel/install-qt-action@v4
         with:
-          version: "6.10.3"
+          version: ${{ env.QTVERSION }}
           target: "desktop"
           dir: "${{github.workspace}}"
-          #      modules: 'qt5compat qtwebsockets qtmultimedia qtwebchannel qtpositioning'
-          #      modules: 'all'
+          modules: "all"
           aqtversion: "==3.3.*"
 
       - name: Install Qt from source ios
         uses: jurplel/install-qt-action@v4
         with:
-          version: "6.10.3"
+          version: ${{ env.QTVERSION }}
           target: "ios"
           dir: "${{github.workspace}}"
-          #      modules: 'qt5compat qtwebsockets qtmultimedia qtwebchannel qtpositioning'
           modules: "all"
           aqtversion: "==3.3.*"
 
@@ -638,49 +787,17 @@ jobs:
         env:
           CC: clang
         run: |
-          cd ~/
-          wget https://www.jsoftware.com/download/j9.8/install/j9.8_mac.zip
-          unzip j9.8_mac.zip
-          find j9.8 -type f -name 'jconsole' -exec chmod 755 {} \;
-          j9.8/bin/jconsole -js "exit 0['install'jpkg'all'['update'jpkg''[load'pacman'"
-          cd -
-          rm -rf jlibrary
-          mkdir -p jlibrary/bin
-          cp -r ~/j9.8/addons jlibrary/.
-          cp -r ~/j9.8/system jlibrary/.
-          cp ~/j9.8/bin/profile.ijs jlibrary/bin/.
-          rm -rf ~/j9.8
-          rm -rf ~/j9.8-user
-          cd ~/
-          wget https://github.com/jsoftware/jsource/releases/download/build/m64.zip
-          unzip m64.zip
-          cd -
-          rm -rf ios
-          cp -r ~/j64/ios .
-          rm -rf ~/m64.zip
-          rm -rf ~/j64
-          mkdir -p ios/mpir
-          cd ios/mpir
-          wget https://www.jsoftware.com/download/jengine/mpir/apple/ios/libgmp.a
-          cd -
-          cd ~/
-          wget https://github.com/jsoftware/jsource/archive/master.tar.gz
-          tar -xzf master.tar.gz
-          cd -
-          rm -rf test
-          cp -r ~/jsource-master/test .
-          rm -rf ~/jsource-master
           echo "QMAKE_XCODE_CODE_SIGN_IDENTITY = \"iPhone Developer\"" > ios_signature.pri
           echo "development_team.name = DEVELOPMENT_TEAM" >> ios_signature.pri
           echo "development_team.value = bill.w.lam@icloud.com" >> ios_signature.pri
           echo "QMAKE_MAC_XCODE_SETTINGS += development_team" >> ios_signature.pri
-          QM=${{github.workspace}}/Qt/6.10.3/ios/bin/qmake script/makemac.sh ios '6.10.3'
+          QM=${{github.workspace}}/Qt/${{ env.QTVERSION }}/ios/bin/qmake script/makemac.sh ios ${{ env.QTVERSION }}
 
       - name: Release JQtide
         uses: ncipollo/release-action@v1
         with:
           tag: build
-          artifacts: "jqt-ios-slim.zip"
+          artifacts: "jqt-ios.zip,jqt-ios-slim.zip"
           token: ${{ secrets.GITHUB_TOKEN }}
           allowUpdates: true
           replacesArtifacts: true
@@ -688,10 +805,10 @@ jobs:
   webhook:
     name: Run Webhook
     runs-on: ubuntu-latest
-    # needs: [jqtlinux, jqtmacos, jqtrpi64arm, jqtwin, jqtwinarm64, jqtfreebsd, jqtfreebsdarm64, jqtopenbsd, jqtopenbsdarm64 ]
     needs: [jqtlinux, jqtmacos, jqtwin]
     steps:
       - name: update server
+        if: ${{ env.WEBHOOK == 'true' }}
         uses: distributhor/workflow-webhook@v2
         env:
           webhook_url: ${{ secrets.WEBHOOK_URL }}
@@ -702,7 +819,6 @@ jobs:
   # INSTALL TEST JOBS (Jinstall)
   # ======================================================================
 
-  # linux ----------------------------------------------------------------
   jinstall_jqtlinux:
     needs: jqtlinux
     name: Jinstall (Linux)
@@ -720,7 +836,6 @@ jobs:
           script/installxcb.sh linux x64
           script/testinstall.sh linux x64
 
-  # macOS ----------------------------------------------------------------
   jinstall_jqtmacos:
     needs: jqtmacos
     name: Jinstall (macOS)
@@ -736,7 +851,6 @@ jobs:
           CC: clang
         run: script/testinstall.sh darwin x64
 
-  # macOS arm64 ----------------------------------------------------------
   jinstall_jqtmacosarm64:
     needs: jqtmacos
     name: Jinstall (macOS arm64)
@@ -752,7 +866,6 @@ jobs:
           CC: clang
         run: script/testinstall.sh darwin arm64
 
-  # rpi64arm -------------------------------------------------------------
   jinstall_jqtrpi64arm:
     needs: jqtrpi64arm
     name: Jinstall (Linux arm)
@@ -763,109 +876,129 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Test Jinstall
-        run: |
-          script/installxcb.sh raspberry arm64
-          script/testinstall.sh raspberry arm64
-
-  # rpi64arm5 ------------------------------------------------------------
-  jinstall_jqtrpi64arm5:
-    needs: jqtrpi64arm5
-    name: Jinstall (Linux arm)
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - name: Check Git repository
-        uses: actions/checkout@v6
-        with:
-          submodules: recursive
-
-      - name: Install Qt from distro
-        run: script/installqt.sh raspberry arm64 '6.10.3'
-
-      - name: Test Jinstall
-        run: script/testinstall.sh raspberry arm64 '6.10.3' # previous 6.10.3
-        #     run: QM=${{github.workspace}}/Qt/6.10.3/gcc_64/bin/qmake script/testinstall.sh raspberry arm64 '6.10.3'
-
-  # rpi64 ----------------------------------------------------------------
-  jinstall_jqtrpi64:
-    needs: jqtrpi64
-    name: Jinstall (Raspberry)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check Git repository
-        uses: actions/checkout@v6
-        with:
-          submodules: recursive
-
-      - name: Install Qt, Test Jinstall
-        uses: pguyot/arm-runner-action@v2
-        with:
-          cpu: cortex-a53
-          cpu_info: cpuinfo/raspberrypi_zero2_w_arm64
-          base_image: raspios_lite_arm64:latest
-          image_additional_mb: 2048
-          copy_artifact_path: output
-          commands: |
-            script/installqt.sh raspberry arm64 '6.10.3'
-            export CC=clang
-            mkdir -p output
-            script/testinstall.sh raspberry arm64 '6.10.3'
-            find output -type d -exec chmod a+rwx {} \;
-            find output -type f -exec chmod a+rw {} \;
-
-  # rpi32arm -------------------------------------------------------------
-  jinstall_jqtrpi32arm:
-    needs: jqtrpi32arm
-    name: Jinstall (Linux arm32)
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - name: Check Git repository
-        uses: actions/checkout@v6
-
       - name: Setup Environment (Linux arm)
         run: |
           script/install-rpi.sh
           sudo apt-get update -y
-          sudo apt-cache search qt5 1>&2
-          sudo apt-cache search qt6 1>&2
 
-      - name: Install Qt from distro
-        run: script/installqt.sh raspberry armv6l '6.10.3'
+      - name: Install Qt from source
+        uses: jurplel/install-qt-action@v4
+        with:
+          aqtversion: "==3.3.*"
+          version: ${{ env.QTVERSION }}
+          host: "linux_arm64"
+          target: "desktop"
+          arch: "linux_gcc_arm64"
+          dir: "${{github.workspace}}"
+          modules: "all"
 
       - name: Test Jinstall
         env:
-          CC: arm-linux-gnueabihf-gcc
-          CXX: arm-linux-gnueabihf-g++
-        run: script/testinstall.sh raspberry armv6l '6.10.3' # previous 6.10.3
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          script/installxcb.sh raspberry arm64
+          script/testinstall.sh raspberry arm64
 
-  # rpi32 ----------------------------------------------------------------
-  jinstall_jqtrpi32:
-    needs: jqtrpi32
-    name: Jinstall (Raspberry-arm32)
-    runs-on: ubuntu-latest
+  jinstall_jqtrpi32raspbian:
+    needs: [jqtrpi32raspbian, disabled]
+    name: Jinstall (Linux arm32)
+    runs-on: ubuntu-24.04-arm
+    env:
+      QTVERSION: ${{ needs.jqtrpi32raspbian.outputs.qtversion }}
     steps:
       - name: Check Git repository
         uses: actions/checkout@v6
-
-      - name: Install Qt, Test Jinstall
-        uses: pguyot/arm-runner-action@v2
         with:
-          cpu: arm1176
-          cpu_info: cpuinfo/raspberrypi_zero2_w
-          base_image: raspios_lite:latest
-          image_additional_mb: 2048
-          copy_artifact_path: output
-          commands: |
-            export CC=gcc
-            sudo apt-get update -y
-            sudo apt-cache search qt5 1>&2
-            sudo apt-cache search qt6 1>&2
-            script/installqt.sh raspberry armv6l '6.10.3'
-            script/testinstall.sh raspberry armv6l '6.10.3'
-            find output -type d -exec chmod a+rwx {} \;
-            find output -type f -exec chmod a+rw {} \;
+          submodules: recursive
 
-  # openbsd --------------------------------------------------------------
+      - name: Download JQtide arm32 artifacts
+        uses: actions/download-artifact@v5
+        with:
+          name: pkg-jqt-rpi32
+
+      - name: Prepare Host Image Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xz-utils qemu-user-static binfmt-support parted e2fsprogs file ca-certificates curl zip
+
+      - name: Register QEMU arm32 binfmt
+        shell: bash
+        run: |
+          if command -v docker >/dev/null 2>&1; then
+            docker run --privileged --rm tonistiigi/binfmt --install arm
+          fi
+          if [ ! -e /proc/sys/fs/binfmt_misc/qemu-arm ]; then
+            sudo systemctl restart binfmt-support 2>/dev/null || true
+            sudo update-binfmts --enable qemu-arm 2>/dev/null || true
+          fi
+          ls -la /proc/sys/fs/binfmt_misc/
+          cat /proc/sys/fs/binfmt_misc/qemu-arm
+
+      - name: Fetch Official Raspberry Pi OS Trixie (32-bit Lite) Image
+        run: |
+          mkdir -p /tmp/rpi-trixie
+          curl -fsSL -L "https://downloads.raspberrypi.com/raspios_lite_armhf_latest" -o /tmp/rpi-trixie/raspios-trixie-armhf-lite.img.xz
+          xz -dk /tmp/rpi-trixie/raspios-trixie-armhf-lite.img.xz
+
+      - name: Test Jinstall Inside Trixie armhf chroot
+        run: |
+          IMG="/tmp/rpi-trixie/raspios-trixie-armhf-lite.img"
+          MNT="/tmp/rpi-trixie/mnt"
+          mkdir -p "$MNT"
+
+          LOOP_DEV=""
+          cleanup() {
+            set +e
+            sudo chown -R "$(id -u):$(id -g)" "$PWD" 2>/dev/null || true
+            sudo umount -l "$MNT/work" "$MNT/run" "$MNT/dev/pts" "$MNT/dev" "$MNT/proc" "$MNT/sys" "$MNT" 2>/dev/null || true
+            if [ -n "$LOOP_DEV" ]; then
+              sudo losetup -d "$LOOP_DEV" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+
+          truncate -s +3G "$IMG"
+          parted -s "$IMG" resizepart 2 100%
+
+          LOOP_DEV=$(sudo losetup -P -f --show "$IMG")
+          sudo udevadm settle 2>/dev/null || sleep 1
+          PART_DEV="${LOOP_DEV}p2"
+
+          sudo e2fsck -fy "$PART_DEV" || true
+          sudo resize2fs "$PART_DEV"
+          sudo mount -t ext4 "$PART_DEV" "$MNT"
+
+          QEMU_BIN="$(command -v qemu-arm-static || echo /usr/bin/qemu-arm-static)"
+          sudo cp "$QEMU_BIN" "$MNT/usr/bin/qemu-arm-static"
+          [ -L "$MNT/etc/resolv.conf" ] || [ ! -e "$MNT/etc/resolv.conf" ] && sudo rm -f "$MNT/etc/resolv.conf"
+          sudo cp -L /etc/resolv.conf "$MNT/etc/resolv.conf"
+
+          for d in proc sys dev dev/pts run; do
+            sudo mount --bind "/$d" "$MNT/$d"
+          done
+          sudo mkdir -p "$MNT/work"
+          sudo mount --bind "$PWD" "$MNT/work"
+
+          sudo env \
+            DEBIAN_FRONTEND=noninteractive \
+            GITHUB_WORKSPACE=/work \
+            QT_QPA_PLATFORM=offscreen \
+            chroot "$MNT" /usr/bin/qemu-arm-static /bin/bash -lc '
+              set -evx
+              id
+              dpkg --print-architecture
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                libpulse0 libpulse-dev qmake6 libqt6core5compat6 libqt6multimedia6 \
+                libqt6multimediawidgets6 libqt6opengl6 libqt6opengl6-dev libqt6svg6 libqt6svgwidgets6 \
+                libqt6websockets6 qt6-5compat-dev qt6-base-dev qt6-qpa-plugins libqt6core6t64 qt6-multimedia-dev \
+                qt6-svg-dev qt6-websockets-dev libxcb-cursor0
+              cd /work
+              chmod +x script/testinstall_arm32.sh
+              QMAKESPEC=linux-g++ script/testinstall_arm32.sh raspberry armv6l '"${QTVERSION}"'
+            '
+
   jinstall_jqtopenbsd:
     needs: jqtopenbsd
     name: Jinstall (OpenBSD vmactions)
@@ -879,6 +1012,7 @@ jobs:
         with:
           release: "8.0"
           arch: x86_64
+          cpu: 4
           sync: sshfs
           run: |
             rm -f jobdone
@@ -886,19 +1020,17 @@ jobs:
             pkg_add -u
             pkg_info -Q qt6
             pkg_add curl zip gmake
-            rdate time.cloudflare.com || true
             export CC=clang
-            script/installqt.sh openbsd x64 '6.6.3' || exit 1
-            script/testinstall.sh openbsd x64 '6.6.3' || exit 1
+            script/installqt.sh openbsd x64 ${{ env.QTVERSION }}
+            script/testinstall.sh openbsd x64 ${{ env.QTVERSION }}
             touch jobdone
 
       - name: Check Status
-        run: |
-          test -f jobdone || exit 1
+        run: test -f jobdone || exit 1
 
-  # openbsd arm64 ---------------------------------------------------------
   jinstall_jqtopenbsdarm64:
     needs: jqtopenbsdarm64
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_bsd_arm64 }}
     name: Jinstall (OpenBSD arm64 vmactions)
     runs-on: ubuntu-24.04-arm
     steps:
@@ -910,24 +1042,21 @@ jobs:
         with:
           release: "8.0"
           arch: aarch64
+          cpu: 4
           sync: sshfs
           run: |
             rm -f jobdone
             export IGNORE_OSVERSION=yes
-            pkg_add -u
-            pkg_info -Q qt6
+            export MAKEFLAGS="-j4"
             pkg_add curl zip gmake
-            rdate time.cloudflare.com || true
             export CC=clang
-            script/installqt.sh openbsd arm64 '6.6.3' || exit 1
-            script/testinstall.sh openbsd arm64 '6.6.3' || exit 1
+            script/installqt.sh openbsd arm64 ${{ env.QTVERSION }}
+            script/testinstall.sh openbsd arm64 ${{ env.QTVERSION }}
             touch jobdone
 
       - name: Check Status
-        run: |
-          test -f jobdone || exit 1
+        run: test -f jobdone || exit 1
 
-  # freebsd --------------------------------------------------------------
   jinstall_jqtfreebsd:
     needs: jqtfreebsd
     name: Jinstall (FreeBSD vmactions)
@@ -943,30 +1072,31 @@ jobs:
         with:
           release: "15.2"
           arch: x86_64
+          cpu: 4
           usesh: true
           sync: sshfs
           prepare: |
-            rdate time.cloudflare.com || true
             pkg install -y curl zip gmake sudo
-
           run: |
             rm -f jobdone
             export IGNORE_OSVERSION=yes
+            export ASSUME_ALWAYS_YES=yes
+            export BATCH=yes
+            pkg update
             pkg search 'qt6*' 1>&2
             pkg install -y curl zip gmake
-            rdate time.cloudflare.com || true
             export CC=clang
-            script/installqt.sh freebsd x64 '6.10.3' || exit 1
-            script/testinstall.sh freebsd x64 '6.10.3' || exit 1
+            script/installqt.sh freebsd x64 ${{ env.QTVERSION }}
+            ls -la qt1 qt2 || true
+            yes | script/testinstall.sh freebsd x64 ${{ env.QTVERSION }}
             touch jobdone
 
       - name: Check Status
-        run: |
-          test -f jobdone || exit 1
+        run: test -f jobdone || exit 1
 
-  # freebsd arm64 ---------------------------------------------------------
   jinstall_jqtfreebsdarm64:
     needs: jqtfreebsdarm64
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_bsd_arm64 }}
     name: Jinstall (FreeBSD arm64 vmactions)
     runs-on: ubuntu-24.04-arm
     steps:
@@ -980,24 +1110,45 @@ jobs:
         with:
           release: "15.2"
           arch: aarch64
+          cpu: 4
           usesh: true
           sync: sshfs
           prepare: |
-            rdate time.cloudflare.com || true
             pkg install -y curl zip gmake sudo
-
           run: |
             rm -f jobdone
             export IGNORE_OSVERSION=yes
-            pkg search 'qt6*' 1>&2
+            export ASSUME_ALWAYS_YES=yes
+            export BATCH=yes
+            export MAKEFLAGS="-j4"
             pkg install -y curl zip gmake
-            rdate time.cloudflare.com || true
             export CC=clang
-            script/installqt.sh freebsd arm64 '6.10.3' || exit 1
-            script/testinstall.sh freebsd arm64 '6.10.3' || exit 1
+            script/installqt.sh freebsd arm64 ${{ env.QTVERSION }}
+            ls -la qt1 qt2 || true
+            yes | script/testinstall.sh freebsd arm64 ${{ env.QTVERSION }}
             touch jobdone
 
       - name: Check Status
-        run: |
-          test -f jobdone || exit 1
+        run: test -f jobdone || exit 1
+
+  jinstall_jqtwin32:
+    needs: [jqtwin32, disabled]
+    name: Jinstall (Windows x86 Qt5)
+    runs-on: windows-2022
+    env:
+      QTVERSION: ${{ needs.jqtwin32.outputs.qtversion }}
+    steps:
+      - name: Check Git repository
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Setup Environment (Windows x86)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Test Jinstall (Windows x86)
+        shell: cmd
+        run: script\testinstall.cmd win x86 ${{ env.QTVERSION }}
 

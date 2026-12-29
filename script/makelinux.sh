@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2086
 set -evx
 
 # argument is linux|darwin|raspberry|android|openbsd|freebsd|wasm [x64|x86|arm64|armv6l] Qtver
@@ -8,9 +9,10 @@ set -evx
 echo "pwd $(pwd)"
 echo "parameters $1 $2 $3"
 echo "uname -m  $(uname -m)"
-echo "RUNNER_ARCH  $RUNNER_ARCH"
+echo "RUNNER_ARCH  ${RUNNER_ARCH:-}"
 
 export QTLIBVER="$3"
+WORKDIR="${GITHUB_WORKSPACE:-$(pwd)}"
 
 if [ "$2" = "x64" ]; then
  arch=x86_64
@@ -26,9 +28,13 @@ else
  arch="$(uname -m)"
 fi
 
-echo "$(ls -l $GITHUB_WORKSPACE/Qt/$3)"
-B=$GITHUB_WORKSPACE/Qt/$3/gcc_64/bin
-export PATH=$B:$PATH
+if [ -d "$WORKDIR/Qt/$3" ]; then
+ echo "$(ls -l "$WORKDIR/Qt/$3")"
+fi
+B="$WORKDIR/Qt/$3/gcc_64/bin"
+if [ -d "$B" ]; then
+ export PATH="$B:$PATH"
+fi
 
 case $3 in
  6*) Qtver1="6" ;;
@@ -36,8 +42,8 @@ case $3 in
  *) Qtver1="4" ;;
 esac
 
-echo "MAKEFLAGS=$MAKEFLAGS"
-if [ "x$MAKEFLAGS" = x'' ]; then
+echo "MAKEFLAGS=${MAKEFLAGS:-}"
+if [ "x${MAKEFLAGS:-}" = x'' ]; then
  if [ "$1" = "wasm" ]; then
   par=2
  elif [ "$1" = "linux" ] || [ "$1" = "raspberry" ]; then
@@ -72,8 +78,21 @@ elif [ "$1" = "freebsd" ]; then
  fi
 elif [ "$1" = "raspberry" ]; then
  if [ "$2" = "armv6l" ]; then
-  export QMAKESPEC=linux-arm-gnueabi-g++
   SUF=-arm32
+  if [ -n "${QMAKESPEC:-}" ]; then
+   :
+  elif [ -x /usr/bin/arm-linux-gnueabi-g++ ] && [ "$(uname -m)" != "armv7l" ] && [ "$(uname -m)" != "armv6l" ]; then
+   export QMAKESPEC=linux-arm-gnueabi-g++
+  else
+   export QMAKESPEC=linux-g++
+  fi
+  if [ -z "${QM:-}" ]; then
+   if [ -x /usr/lib/qt6/bin/qmake ]; then
+    QM=/usr/lib/qt6/bin/qmake
+   elif command -v qmake6 >/dev/null 2>&1; then
+    QM="$(command -v qmake6)"
+   fi
+  fi
  else
   export JQTRPATH=JQTRPATH
  fi
@@ -91,29 +110,37 @@ elif [ "$1" = "linux" ]; then
 fi
 
 maketar() {
- cd $1
+ cd "$1"
  tar -czvf ../"$1".tar.gz *
  cd -
 }
 
 run() {
  P=jqt-"$1""$SUF"
- if [ "$JQTSLIM" = "1" ]; then
+ if [ "${JQTSLIM:-}" = "1" ]; then
   P="$P"-slim
  fi
 
  ./clean.l64
  rm -rf "$P"
  cd lib
- $QM && make
+ if [ "$1" = "raspberry" ] && [ "$2" = "armv6l" ] && [ "${QMAKESPEC:-}" = "linux-g++" ]; then
+  "$QM" -spec linux-g++ QMAKE_CC="${QMAKE_CC:-gcc}" QMAKE_CXX="${QMAKE_CXX:-g++}" QMAKE_LINK="${QMAKE_LINK:-g++}" && make
+ else
+  "$QM" && make
+ fi
  cd -
  cd main
- $QM && make
+ if [ "$1" = "raspberry" ] && [ "$2" = "armv6l" ] && [ "${QMAKESPEC:-}" = "linux-g++" ]; then
+  "$QM" -spec linux-g++ QMAKE_CC="${QMAKE_CC:-gcc}" QMAKE_CXX="${QMAKE_CXX:-g++}" QMAKE_LINK="${QMAKE_LINK:-g++}" && make
+ else
+  "$QM" && make
+ fi
  cd -
  if [ "$1" = "linux" ] || [ "$1" = "raspberry" ]; then
   mv bin/linux-$arch/release "$P"
   maketar "$P"
-  if [ "$(uname -m)" = "aarch64" -a "$RUNNER_ARCH" != "ARM64" ] || [ "$(uname -m)" = "x86_64" -a "$RUNNER_ARCH" != "X64" ] || [ "$(uname -m)" != "armv6l" -a "$1" = "raspberry" -a "$2" = "armv6l" ]; then
+  if [ "$(uname -m)" = "aarch64" -a "${RUNNER_ARCH:-}" != "ARM64" ] || [ "$(uname -m)" = "x86_64" -a "${RUNNER_ARCH:-}" != "X64" ] || [ "$(uname -m)" != "armv6l" -a "$1" = "raspberry" -a "$2" = "armv6l" ]; then
    mkdir -p output
    mv "$P".tar.gz output/.
   fi
@@ -135,28 +162,25 @@ run() {
 }
 
 if [ $Qtver1 = "6" ]; then
- QM="${QM:=qmake6}"
+ QM="${QM:-qmake6}"
 elif [ $Qtver1 = "5" ]; then
- QM="${QM:=qmake}"
- hash $QM &
- > /dev/null
- if [ $? -eq 1 ]; then
+ QM="${QM:-qmake}"
+ if ! command -v "$QM" >/dev/null 2>&1; then
   echo 'use qmake-qt5' >&2
   QM=qmake-qt5
  fi
 else
- QM="${QM:=qmake}"
+ QM="${QM:-qmake}"
 fi
 
 # export NO_OPENGL=1
-run "$1"
+unset JQTSLIM
+if [ "$2" != "armv6l" ] ; then
+ run "$1" "$2"
+fi
 
 export JQTSLIM=1
-run "$1"
-
-# if [ -d Qt ] ; then
-# tar -czf "$1"-Qt.tar.gz Qt
-# fi
+run "$1" "$2"
 
 if [ "$1" = "linux" ]; then
  cat common.pri | grep "^VERSION" > version.txt
@@ -164,3 +188,4 @@ if [ "$1" = "linux" ]; then
 fi
 
 ./clean.l64 || true
+

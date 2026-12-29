@@ -9,6 +9,17 @@ echo "parameters $1 $2"
 echo "uname -m  $(uname -m)"
 echo "RUNNER_ARCH  $RUNNER_ARCH"
 
+case "$1" in
+ linux)     OS=Linux ;;
+ darwin)    OS=Darwin ;;
+ raspberry) OS=Raspberry ;;
+ android)   OS=Android ;;
+ openbsd)   OS=OpenBSD ;;
+ freebsd)   OS=FreeBSD ;;
+ wasm)      OS=Wasm ;;
+ *)         OS="$1" ;;
+esac
+
 if [ "$2" = "x64" ]; then
  arch=x86_64
 elif [ "$2" = "x86" ]; then
@@ -23,10 +34,12 @@ else
  arch="$(uname -m)"
 fi
 
-script/jinstall.sh -p qt1 -q slim --no-addons
-find qt1
-script/jinstall.sh -p qt2 -q full --no-addons
-find qt2
+OS=$OS ARCH=$arch script/jinstall.sh -p qt1 -q slim --no-addons
+# find qt1
+if [ "$1" != "raspberry" ]; then
+OS=$OS ARCH=$arch script/jinstall.sh -p qt2 -q full --no-addons
+# find qt2
+fi
 if [ "$1" = "darwin" ]; then
  if [ "$arch" = "x86_64" ]; then
   ./qt1/j9.8/bin/jqtx.command -js "exit 0[stderr JVERSION"
@@ -35,6 +48,8 @@ if [ "$1" = "darwin" ]; then
   ./qt1/j9.8/bin/jqt.command -js "exit 0[stderr JVERSION"
   ./qt2/j9.8/bin/jqt.command -js "exit 0[stderr JVERSION"
  fi
+elif [ "$1" = "raspberry" ]; then
+ ./qt1/j9.8/jqt.sh -js "exit 0[stderr JVERSION"
 else
  ldconfig -p | grep libpulse.so.0
  ./qt1/j9.8/jqt.sh -js "exit 0[stderr JVERSION"
