@@ -18,8 +18,8 @@ env:
 
 jobs:
   all:
-    #if: false
-    if: true
+    if: false
+    #if: true
     runs-on: ubuntu-latest
     steps:
       - run: echo "Runall jobs"
@@ -154,7 +154,7 @@ jobs:
           replacesArtifacts: true
 
   jqtrpi32raspbian:
-    needs: [all, disabled]
+    # needs: [all, disabled]
     name: JQtide (Raspberry Pi OS Trixie 32-bit)
     runs-on: ubuntu-24.04-arm
     env:
@@ -293,7 +293,7 @@ jobs:
                 build-essential clang make cmake pkg-config ca-certificates curl git sudo zip \
                 libpulse0 libpulse-dev qmake6 libqt6core5compat6 libqt6multimedia6 \
                 libqt6multimediawidgets6 libqt6opengl6 libqt6opengl6-dev libqt6svg6 libqt6svgwidgets6 \
-                libqt6websockets6 qt6-5compat-dev qt6-base-dev qt6-qpa-plugins libqt6core6t64 qt6-multimedia-dev \
+                libqt6websockets6 qt6-5compat-dev qt6-base-dev qt6-base-private-dev qt6-qpa-plugins libqt6core6t64 qt6-multimedia-dev \
                 qt6-svg-dev qt6-websockets-dev libxcb-cursor0
               if [ -x /usr/lib/qt6/bin/qmake ]; then
                 ln -sf /usr/lib/qt6/bin/qmake /usr/local/bin/qmake
@@ -1066,7 +1066,7 @@ jobs:
               apt-get install -y --no-install-recommends \
                 libpulse0 libpulse-dev qmake6 libqt6core5compat6 libqt6multimedia6 \
                 libqt6multimediawidgets6 libqt6opengl6 libqt6opengl6-dev libqt6svg6 libqt6svgwidgets6 \
-                libqt6websockets6 qt6-5compat-dev qt6-base-dev qt6-qpa-plugins libqt6core6t64 qt6-multimedia-dev \
+                libqt6websockets6 qt6-5compat-dev qt6-base-dev qt6-base-private-dev qt6-qpa-plugins libqt6core6t64 qt6-multimedia-dev \
                 qt6-svg-dev qt6-websockets-dev libxcb-cursor0
               cd /work
               chmod +x script/testinstall_arm32.sh
