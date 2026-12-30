@@ -65,14 +65,14 @@ function Expand-Win32Artifact([string]$destRoot, [string[]]$candidates) {
       throw "No Windows x86 JQt archive found locally or in build release ($($candidates -join ', '))."
     }
 
-    Write-Host "Extracting $zipPath to$target ..."
-    Expand-Archive -Path $zipPath -DestinationPath$tempDir -Force
+    Write-Host "Extracting $zipPath to $target ..."
+    Expand-Archive -Path $zipPath -DestinationPath $tempDir -Force
 
-    $nested = Join-Path$tempDir 'j9.8'
+    $nested = Join-Path $tempDir 'j9.8'
     if (Test-Path -LiteralPath $nested) {
-      Copy-Item -Path (Join-Path $nested '*') -Destination$target -Recurse -Force
+      Copy-Item -Path (Join-Path $nested '*') -Destination $target -Recurse -Force
     } else {
-      Copy-Item -Path (Join-Path $tempDir '*') -Destination$target -Recurse -Force
+      Copy-Item -Path (Join-Path $tempDir '*') -Destination $target -Recurse -Force
     }
   } finally {
     Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -80,8 +80,8 @@ function Expand-Win32Artifact([string]$destRoot, [string[]]$candidates) {
 }
 
 $workDir = (Get-Location).Path
-$qt1Dir = Join-Path$workDir 'qt1'
-$qt2Dir = Join-Path$workDir 'qt2'
+$qt1Dir = Join-Path $workDir 'qt1'
+$qt2Dir = Join-Path $workDir 'qt2'
 
 if ($Arch -eq 'x86') {
   Expand-Win32Artifact -destRoot $qt1Dir -candidates @('jqt-win32-slim.zip', 'jqt-win32.zip')
@@ -91,7 +91,7 @@ if ($Arch -eq 'x86') {
     throw "Missing $jinstallPs1"
   }
 
-  foreach ($dir in @($qt1Dir,$qt2Dir)) {
+  foreach ($dir in @($qt1Dir, $qt2Dir)) {
     if (Test-Path -LiteralPath $dir) {
       Remove-Item -LiteralPath $dir -Recurse -Force
     }
@@ -99,16 +99,16 @@ if ($Arch -eq 'x86') {
 
   Clear-JUninstallKeys
   try {
-    Write-Host "Installing slim Jqt ($Os/$Arch) into$qt1Dir ..."
-    & $jinstallPs1 -Path$qt1Dir -Qt slim -NoAddons -NoShortcuts -NoStartMenu
+    Write-Host "Installing slim Jqt ($Os/$Arch) into $qt1Dir ..."
+    & $jinstallPs1 -Path $qt1Dir -Qt slim -NoAddons -NoShortcuts -NoStartMenu
     if ($LASTEXITCODE -ne 0) {
       throw "jinstall.ps1 (slim) exited with code $LASTEXITCODE"
     }
 
     Clear-JUninstallKeys
 
-    Write-Host "Installing full Jqt ($Os/$Arch) into$qt2Dir ..."
-    & $jinstallPs1 -Path$qt2Dir -Qt full -NoAddons -NoShortcuts -NoStartMenu
+    Write-Host "Installing full Jqt ($Os/$Arch) into $qt2Dir ..."
+    & $jinstallPs1 -Path $qt2Dir -Qt full -NoAddons -NoShortcuts -NoStartMenu
     if ($LASTEXITCODE -ne 0) {
       throw "jinstall.ps1 (full) exited with code $LASTEXITCODE"
     }
@@ -117,14 +117,14 @@ if ($Arch -eq 'x86') {
   }
 }
 
-foreach ($root in @($qt1Dir,$qt2Dir)) {
-  $jcon = Get-ChildItem -Path$root -Filter 'jconsole.exe' -Recurse | Select-Object -First 1
+foreach ($root in @($qt1Dir, $qt2Dir)) {
+  $jcon = Get-ChildItem -Path $root -Filter 'jconsole.exe' -Recurse | Select-Object -First 1
   if (-not $jcon) {
     throw "Missing jconsole.exe under $root"
   }
   & $jcon.FullName -js "exit 0[stderr JVERSION"
   if ($LASTEXITCODE -ne 0) {
-    throw "$($jcon.FullName) exited with code$LASTEXITCODE"
+    throw "$($jcon.FullName) exited with code $LASTEXITCODE"
   }
 }
 

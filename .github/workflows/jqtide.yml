@@ -18,8 +18,8 @@ env:
 
 jobs:
   all:
-    if: false
-    #if: true
+    #if: false
+    if: true
     runs-on: ubuntu-latest
     steps:
       - run: echo "Runall jobs"
@@ -154,7 +154,7 @@ jobs:
           replacesArtifacts: true
 
   jqtrpi32raspbian:
-    # needs: [all, disabled]
+    needs: [all, disabled]
     name: JQtide (Raspberry Pi OS Trixie 32-bit)
     runs-on: ubuntu-24.04-arm
     env:
@@ -293,8 +293,8 @@ jobs:
                 build-essential clang make cmake pkg-config ca-certificates curl git sudo zip \
                 libpulse0 libpulse-dev qmake6 libqt6core5compat6 libqt6multimedia6 \
                 libqt6multimediawidgets6 libqt6opengl6 libqt6opengl6-dev libqt6svg6 libqt6svgwidgets6 \
-                libqt6websockets6 qt6-5compat-dev qt6-base-dev qt6-base-private-dev qt6-qpa-plugins libqt6core6t64 qt6-multimedia-dev \
-                qt6-svg-dev qt6-websockets-dev libxcb-cursor0
+                libqt6websockets6 qt6-5compat-dev qt6-base-dev qt6-base-private-dev qt6-qpa-plugins \
+                libqt6core6t64 qt6-multimedia-dev qt6-svg-dev qt6-websockets-dev libxcb-cursor0
               if [ -x /usr/lib/qt6/bin/qmake ]; then
                 ln -sf /usr/lib/qt6/bin/qmake /usr/local/bin/qmake
               elif command -v qmake6 >/dev/null 2>&1; then
@@ -306,7 +306,15 @@ jobs:
             '
 
           sudo chown -R "$(id -u):$(id -g)" "$PWD"
-          ls -la jqt-raspberry-arm32*.tar.gz 2>/dev/null || true
+          ls -la jqt-raspberry-arm32*.tar.gz output/jqt-raspberry-arm32*.tar.gz 2>/dev/null || true
+
+      - name: Promote Trixie arm32 archive to workspace root
+        shell: bash
+        run: |
+          if [ -f output/jqt-raspberry-arm32-slim.tar.gz ]; then
+            mv -f output/jqt-raspberry-arm32-slim.tar.gz ./
+          fi
+          ls -la jqt-raspberry-arm32-slim.tar.gz
 
       - name: Upload Package (Raspberry Pi OS Trixie 32-bit)
         uses: actions/upload-artifact@v7
@@ -314,6 +322,7 @@ jobs:
           name: pkg-jqt-rpi32trixie
           path: |
             jqt-raspberry-arm32-slim.tar.gz
+          if-no-files-found: error
           overwrite: true
 
       - name: Release JQtide
@@ -378,12 +387,21 @@ jobs:
               QMAKESPEC=linux-g++ script/makelinux.sh raspberry armv6l '"${QTVERSION}"'
             '
 
+      - name: Promote arm32 archive to workspace root
+        shell: bash
+        run: |
+          if [ -f output/jqt-raspberry-arm32-slim.tar.gz ]; then
+            mv -f output/jqt-raspberry-arm32-slim.tar.gz ./
+          fi
+          ls -la jqt-raspberry-arm32-slim.tar.gz
+
       - name: Upload Package (Linux arm32)
         uses: actions/upload-artifact@v7
         with:
           name: pkg-jqt-rpi32
           path: |
             jqt-raspberry-arm32-slim.tar.gz
+          if-no-files-found: error
           overwrite: true
 
       - name: Release JQtide
@@ -770,7 +788,7 @@ jobs:
         uses: ncipollo/release-action@v1
         with:
           tag: build
-          artifacts: "jqt-winarm64.zip,jqt-winarm64-slim.zip"
+          artifacts: "jqt-winarm64.tar.gz,jqt-winarm64-slim.zip"
           token: ${{ secrets.GITHUB_TOKEN }}
           allowUpdates: true
           replacesArtifacts: true
@@ -1066,8 +1084,8 @@ jobs:
               apt-get install -y --no-install-recommends \
                 libpulse0 libpulse-dev qmake6 libqt6core5compat6 libqt6multimedia6 \
                 libqt6multimediawidgets6 libqt6opengl6 libqt6opengl6-dev libqt6svg6 libqt6svgwidgets6 \
-                libqt6websockets6 qt6-5compat-dev qt6-base-dev qt6-base-private-dev qt6-qpa-plugins libqt6core6t64 qt6-multimedia-dev \
-                qt6-svg-dev qt6-websockets-dev libxcb-cursor0
+                libqt6websockets6 qt6-5compat-dev qt6-base-dev qt6-base-private-dev qt6-qpa-plugins \
+                libqt6core6t64 qt6-multimedia-dev qt6-svg-dev qt6-websockets-dev libxcb-cursor0
               cd /work
               chmod +x script/testinstall_arm32.sh
               QMAKESPEC=linux-g++ script/testinstall_arm32.sh raspberry armv6l '"${QTVERSION}"'
