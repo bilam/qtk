@@ -22,7 +22,8 @@ wasm|emscripten {
 
 !lessThan(QT_MAJOR_VERSION, 6) {
  DEFINES += QT60
- !wasm:!emscripten: qtHaveModule(core5compat): QT += core5compat
+# !wasm:!emscripten: qtHaveModule(core5compat): QT += core5compat
+ qtHaveModule(core5compat): QT += core5compat
  !lessThan(QT_MINOR_VERSION,2): DEFINES += QT62
  !lessThan(QT_MINOR_VERSION,5): DEFINES += QT65
  !lessThan(QT_MINOR_VERSION,8): DEFINES += QT68
@@ -56,7 +57,8 @@ JQTRPATH = $$(JQTRPATH)
   QT += webkit webkitwidgets
 }
 lessThan(QT_MAJOR_VERSION, 5): QT += webkit
-greaterThan(QT_MAJOR_VERSION, 5): !wasm:!emscripten: qtHaveModule(core5compat): QT += core5compat
+# greaterThan(QT_MAJOR_VERSION, 5): !wasm:!emscripten: qtHaveModule(core5compat): QT += core5compat
+greaterThan(QT_MAJOR_VERSION, 5): qtHaveModule(core5compat): QT += core5compat
 !lessThan(QT_MAJOR_VERSION, 6): QT += openglwidgets
 
 android {

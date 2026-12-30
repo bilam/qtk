@@ -18,8 +18,8 @@ env:
 
 jobs:
   all:
-    #if: false
-    if: true
+    if: false
+    #if: true
     runs-on: ubuntu-latest
     steps:
       - run: echo "Runall jobs"
@@ -794,7 +794,7 @@ jobs:
           replacesArtifacts: true
 
   jqtwasm:
-    needs: [all, disabled]
+    # needs: [all, disabled]
     name: JQtide (wasm)
     runs-on: ubuntu-24.04
     steps:
