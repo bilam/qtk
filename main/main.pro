@@ -38,7 +38,15 @@ TEMPLATE = app
 TARGET = jqt
 
 message(original arch $$QMAKE_HOST.arch)
-QMAKE_TARGET.arch = $$QMAKE_HOST.arch
+wasm|emscripten {
+  contains(QMAKE_TARGET.arch, wasm64) {
+    QMAKE_TARGET.arch = wasm64
+  } else {
+    QMAKE_TARGET.arch = wasm32
+  }
+} else {
+  QMAKE_TARGET.arch = $$QMAKE_HOST.arch
+}
 linux-g++-32: QMAKE_TARGET.arch = x86
 linux-g++-64: QMAKE_TARGET.arch = x86_64
 win32-clang*: QMAKE_TARGET.arch = x86_64
@@ -48,7 +56,7 @@ linux-arm: !linux-arm64: QMAKE_TARGET.arch = armv6l
 linux-arm-gnueabi-g++: QMAKE_TARGET.arch = armv6l
 linux-arm64: QMAKE_TARGET.arch = aarch64
 linux-aarch64: QMAKE_TARGET.arch = aarch64
-wasm: QMAKE_TARGET.arch = wasm32
+wasm|emscripten: !contains(QMAKE_TARGET.arch, wasm64): QMAKE_TARGET.arch = wasm32
 android: QMAKE_TARGET.arch = $$(ABI)
 
 # Handle 32-bit armhf chroots running on aarch64 hosts (e.g., Raspberry Pi OS Trixie chroot)
@@ -98,7 +106,7 @@ linux: arch = linux-$$QMAKE_TARGET.arch
 freebsd: arch = freebsd-$$QMAKE_TARGET.arch
 openbsd: arch = openbsd-$$QMAKE_TARGET.arch
 macx-ios: arch = ios-$$QMAKE_TARGET.arch
-wasm: arch = wasm-$$QMAKE_TARGET.arch
+wasm|emscripten: arch = wasm-$$QMAKE_TARGET.arch
 
 # uncomment the next to open windows console to display qDebug() messages
 # win32:CONFIG += console

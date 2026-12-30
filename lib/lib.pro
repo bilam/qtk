@@ -9,6 +9,10 @@ DEFINES += QTWEBSOCKET  # comment this line if QtWebsocket is unwanted
 # DEFINES += ONEEVENTLOOP     # uncomment this line for single event loop
 # DEFINES += NMDIALOG         # uncomment this line for nonmodal dialogbox
 
+wasm|emscripten {
+  DEFINES -= QTWEBSOCKET
+}
+
 !lessThan(QT_MAJOR_VERSION, 5) {
  DEFINES += QT50
  !lessThan(QT_MINOR_VERSION,7): DEFINES += QT57
@@ -18,7 +22,7 @@ DEFINES += QTWEBSOCKET  # comment this line if QtWebsocket is unwanted
 
 !lessThan(QT_MAJOR_VERSION, 6) {
  DEFINES += QT60
- qtHaveModule(core5compat): QT += core5compat
+ !wasm:!emscripten: qtHaveModule(core5compat): QT += core5compat
  !lessThan(QT_MINOR_VERSION,2): DEFINES += QT62
  !lessThan(QT_MINOR_VERSION,5): DEFINES += QT65
  !lessThan(QT_MINOR_VERSION,8): DEFINES += QT68
@@ -35,8 +39,10 @@ JQTWEBKIT = $$(JQTWEBKIT)
 # export JQTRPATH=JQTRPATH to enable runpath on linux
 JQTRPATH = $$(JQTRPATH)
 
-contains(DEFINES,QTWEBSOCKET): contains(DEFINES,QT57) QT += websockets
-contains(DEFINES,QTWEBSOCKET): !contains(DEFINES,QT57) QT += network
+!wasm:!emscripten {
+  contains(DEFINES,QTWEBSOCKET): contains(DEFINES,QT57): QT += websockets
+  contains(DEFINES,QTWEBSOCKET): !contains(DEFINES,QT57): QT += network
+}
 !lessThan(QT_MAJOR_VERSION, 5): QT += widgets
 !lessThan(QT_MAJOR_VERSION, 5): QT += printsupport
 !lessThan(QT_MAJOR_VERSION, 4): QT += opengl
@@ -50,7 +56,7 @@ contains(DEFINES,QTWEBSOCKET): !contains(DEFINES,QT57) QT += network
   QT += webkit webkitwidgets
 }
 lessThan(QT_MAJOR_VERSION, 5): QT += webkit
-greaterThan(QT_MAJOR_VERSION, 5): qtHaveModule(core5compat): QT += core5compat
+greaterThan(QT_MAJOR_VERSION, 5): !wasm:!emscripten: qtHaveModule(core5compat): QT += core5compat
 !lessThan(QT_MAJOR_VERSION, 6): QT += openglwidgets
 
 android {
@@ -85,7 +91,15 @@ message(building slim jqt)
 QT -= multimedia multimediawidgets quick qml quickwidgets webengine webenginewidgets webkit webkitwidgets
 
 message(original arch $$QMAKE_HOST.arch)
-QMAKE_TARGET.arch = $$QMAKE_HOST.arch
+wasm|emscripten {
+  contains(QMAKE_TARGET.arch, wasm64) {
+    QMAKE_TARGET.arch = wasm64
+  } else {
+    QMAKE_TARGET.arch = wasm32
+  }
+} else {
+  QMAKE_TARGET.arch = $$QMAKE_HOST.arch
+}
 linux-g++-32: QMAKE_TARGET.arch = x86
 linux-g++-64: QMAKE_TARGET.arch = x86_64
 win32-clang*: QMAKE_TARGET.arch = x86_64
@@ -95,7 +109,7 @@ linux-arm: !linux-arm64: QMAKE_TARGET.arch = armv6l
 linux-arm-gnueabi-g++: QMAKE_TARGET.arch = armv6l
 linux-arm64: QMAKE_TARGET.arch = aarch64
 linux-aarch64: QMAKE_TARGET.arch = aarch64
-wasm: QMAKE_TARGET.arch = wasm32
+wasm|emscripten: !contains(QMAKE_TARGET.arch, wasm64): QMAKE_TARGET.arch = wasm32
 android: QMAKE_TARGET.arch = $$(ABI)
 
 # Handle 32-bit armhf chroots running on aarch64 hosts (e.g., Raspberry Pi OS Trixie chroot)
@@ -118,7 +132,7 @@ message(adjusted arch $$QMAKE_TARGET.arch)
 
 android: QT -= printsupport
 ios: QT -= printsupport
-wasm: QT -= printsupport
+wasm|emscripten: QT -= printsupport
 
 ABI = $$(ABI)
 android {
@@ -155,7 +169,7 @@ linux: arch = linux-$$QMAKE_TARGET.arch
 freebsd: arch = freebsd-$$QMAKE_TARGET.arch
 openbsd: arch = openbsd-$$QMAKE_TARGET.arch
 ios: arch = ios-$$QMAKE_TARGET.arch
-wasm: arch = wasm-$$QMAKE_TARGET.arch
+wasm|emscripten: arch = wasm-$$QMAKE_TARGET.arch
 
 CONFIG += release
 CONFIG(debug, debug|release) {
@@ -317,7 +331,7 @@ HEADERS += \
  wd/multimedia.h wd/svgview.h wd/svgview2.h
 
 contains(DEFINES,QT60) {
-  qtHaveModule(gui-private): QT += gui-private
+  !wasm:!emscripten: qtHaveModule(gui-private): QT += gui-private
   INCLUDEPATH += excel/header
   HEADERS += \
    excel/header/xlsxabstractooxmlfile_p.h \
@@ -481,7 +495,7 @@ contains(DEFINES,QT_NO_SVGVIEW): SOURCES -= wd/svgview.cpp wd/svgview2.cpp
 RESOURCES += lib.qrc
 
 win32:VERSION =
-unix:!openbsd:LIBS += -ldl
+unix:!openbsd:!wasm:!emscripten:LIBS += -ldl
 android:LIBS += -ldl
 
 win32-g++:QMAKE_LFLAGS += -static-libgcc

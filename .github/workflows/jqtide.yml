@@ -785,14 +785,6 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install Qt from source
-        uses: Kidev/install-qt-action@v4.4.2
-        with:
-          version: ${{ env.QTVERSION }}
-          target: "desktop"
-          dir: "${{github.workspace}}"
-          aqtversion: "==3.3.*"
-
       - name: Install Qt from source wasm
         uses: Kidev/install-qt-action@v4.4.2
         with:
@@ -809,12 +801,17 @@ jobs:
         with:
           version: "4.0.7"
 
-      - name: Verify
-        run: em++ -v
+      - name: Verify Qt wasm qmake and em++
+        run: |
+          em++ -v
+          ls -la "${{ github.workspace }}/Qt/${{ env.QTVERSION }}/"
+          "${{ github.workspace }}/Qt/${{ env.QTVERSION }}/wasm_multithread/bin/qmake" -query QT_INSTALL_LIBS
+          "${{ github.workspace }}/Qt/${{ env.QTVERSION }}/wasm_multithread/bin/qmake" -query QMAKE_XSPEC
 
       - name: Compile JQtide
         env:
           CC: em++
+          CXX: em++
         run: |
           script/makelinux.sh wasm wasm32 ${{ env.QTVERSION }}
 

@@ -2,7 +2,7 @@
 # shellcheck disable=SC2086
 set -evx
 
-# argument is linux|darwin|raspberry|android|openbsd|freebsd|wasm [x64|x86|arm64|armv6l] Qtver
+# argument is linux|darwin|raspberry|android|openbsd|freebsd|wasm [x64|x86|arm64|armv6l|wasm32|wasm64] Qtver
 # wasm is experimental
 # Qt version, e.g. "5.15.2"
 
@@ -14,7 +14,13 @@ echo "RUNNER_ARCH  ${RUNNER_ARCH:-}"
 export QTLIBVER="$3"
 WORKDIR="${GITHUB_WORKSPACE:-$(pwd)}"
 
-if [ "$2" = "x64" ]; then
+if [ "$1" = "wasm" ]; then
+ if [ "$2" = "wasm64" ]; then
+  arch=wasm64
+ else
+  arch=wasm32
+ fi
+elif [ "$2" = "x64" ]; then
  arch=x86_64
 elif [ "$2" = "x86" ]; then
  arch=x86
@@ -22,8 +28,6 @@ elif [ "$2" = "arm64" ]; then
  arch=aarch64
 elif [ "$2" = "armv6l" ]; then
  arch=armv6l
-elif [ "$1" = "wasm" ]; then
- arch=wasm32
 else
  arch="$(uname -m)"
 fi
@@ -32,7 +36,7 @@ if [ -d "$WORKDIR/Qt/$3" ]; then
  echo "$(ls -l "$WORKDIR/Qt/$3")"
 fi
 B="$WORKDIR/Qt/$3/gcc_64/bin"
-if [ -d "$B" ]; then
+if [ "$1" != "wasm" ] && [ -d "$B" ]; then
  export PATH="$B:$PATH"
 fi
 
@@ -60,7 +64,24 @@ echo "MAKEFLAGS=$MAKEFLAGS"
 # following required on github actions, not needed on desktop:
 cp -r lib/images .
 
-if [ "$1" = "openbsd" ]; then
+if [ "$1" = "wasm" ]; then
+ WASM_QT_DIR=""
+ for d in \
+  "$WORKDIR/Qt/$3/wasm_multithread" \
+  "$WORKDIR/Qt/$3/wasm_singlethread"
+ do
+  if [ -x "$d/bin/qmake" ]; then
+   WASM_QT_DIR="$d"
+   break
+  fi
+ done
+ if [ -z "$WASM_QT_DIR" ]; then
+  echo "ERROR: Qt WebAssembly qmake not found under $WORKDIR/Qt/$3" >&2
+  exit 1
+ fi
+ QM="$WASM_QT_DIR/bin/qmake"
+ export QMAKESPEC=wasm-emscripten
+elif [ "$1" = "openbsd" ]; then
  if [ $Qtver1 = "6" ]; then
   QM=/usr/local/lib/qt6/bin/qmake
  elif [ $Qtver1 = "5" ]; then
@@ -115,6 +136,22 @@ maketar() {
  cd -
 }
 
+makezip() {
+ P="$1"
+ if [ -d "bin/wasm-$arch/release" ]; then
+  rm -rf "$P"
+  mv "bin/wasm-$arch/release" "$P"
+ fi
+ if [ -d "$P" ]; then
+  if command -v zip >/dev/null 2>&1; then
+   (cd "$P" && zip -r ../"$P".zip .)
+  else
+   maketar "$P"
+  fi
+  rm -rf "$P"
+ fi
+}
+
 run() {
  P=jqt-"$1""$SUF"
  if [ "${JQTSLIM:-}" = "1" ]; then
@@ -124,20 +161,28 @@ run() {
  ./clean.l64
  rm -rf "$P"
  cd lib
- if [ "$1" = "raspberry" ] && [ "$2" = "armv6l" ] && [ "${QMAKESPEC:-}" = "linux-g++" ]; then
+ rm -f .qmake.stash Makefile
+ if [ "$1" = "wasm" ]; then
+  "$QM" -spec wasm-emscripten "QMAKE_TARGET.arch=$arch" && emmake make
+ elif [ "$1" = "raspberry" ] && [ "$2" = "armv6l" ] && [ "${QMAKESPEC:-}" = "linux-g++" ]; then
   "$QM" -spec linux-g++ QMAKE_CC="${QMAKE_CC:-gcc}" QMAKE_CXX="${QMAKE_CXX:-g++}" QMAKE_LINK="${QMAKE_LINK:-g++}" && make
  else
   "$QM" && make
  fi
  cd -
  cd main
- if [ "$1" = "raspberry" ] && [ "$2" = "armv6l" ] && [ "${QMAKESPEC:-}" = "linux-g++" ]; then
+ rm -f .qmake.stash Makefile
+ if [ "$1" = "wasm" ]; then
+  "$QM" -spec wasm-emscripten "QMAKE_TARGET.arch=$arch" && emmake make
+ elif [ "$1" = "raspberry" ] && [ "$2" = "armv6l" ] && [ "${QMAKESPEC:-}" = "linux-g++" ]; then
   "$QM" -spec linux-g++ QMAKE_CC="${QMAKE_CC:-gcc}" QMAKE_CXX="${QMAKE_CXX:-g++}" QMAKE_LINK="${QMAKE_LINK:-g++}" && make
  else
   "$QM" && make
  fi
  cd -
- if [ "$1" = "linux" ] || [ "$1" = "raspberry" ]; then
+ if [ "$1" = "wasm" ]; then
+  makezip "$P"
+ elif [ "$1" = "linux" ] || [ "$1" = "raspberry" ]; then
   mv bin/linux-$arch/release "$P"
   maketar "$P"
   if [ "$(uname -m)" = "aarch64" -a "${RUNNER_ARCH:-}" != "ARM64" ] || [ "$(uname -m)" = "x86_64" -a "${RUNNER_ARCH:-}" != "X64" ] || [ "$(uname -m)" != "armv6l" -a "$1" = "raspberry" -a "$2" = "armv6l" ]; then
@@ -161,7 +206,9 @@ run() {
  rm -rf "$P"
 }
 
-if [ $Qtver1 = "6" ]; then
+if [ "$1" = "wasm" ]; then
+ :
+elif [ $Qtver1 = "6" ]; then
  QM="${QM:-qmake6}"
 elif [ $Qtver1 = "5" ]; then
  QM="${QM:-qmake}"
