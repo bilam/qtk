@@ -1306,23 +1306,7 @@ jobs:
 
       - name: Test Jinstall (Windows x86)
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          foreach ($pair in @(
-            @{ Dir = 'qt1'; Zip = 'jqt-win32-slim.zip' },
-            @{ Dir = 'qt2'; Zip = 'jqt-win32.zip' }
-          )) {
-            $dest = Join-Path $PWD $pair.Dir
-            if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
-            New-Item -ItemType Directory -Path $dest -Force | Out-Null
-            $zipPath = Join-Path $PWD $pair.Zip
-            if (-not (Test-Path -LiteralPath $zipPath)) { $zipPath = Join-Path $PWD 'jqt-win32-slim.zip' }
-            Expand-Archive -Path $zipPath -DestinationPath $dest -Force
-            $jcon = Get-ChildItem -Path $dest -Filter 'jconsole.exe' -Recurse | Select-Object -First 1
-            if (-not $jcon) { throw "jconsole.exe not found in $dest" }
-            & $jcon.FullName -js "exit 0[stderr JVERSION"
-            if ($LASTEXITCODE -ne 0) { throw "jconsole exited with code $LASTEXITCODE" }
-          }
+        run: script/testinstall.ps1 -Os win -Arch x86 -QtVersion "${{ env.QTVERSION }}"
 
   jinstall_jqtwinarm64:
     needs: jqtwinarm64
