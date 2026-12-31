@@ -108,12 +108,38 @@ elif [ "$1" = "android" ]; then
  fi
  QM="$WORKDIR/Qt/$3/$ANDROID_QT_ARCH/bin/qmake"
  export QMAKESPEC=android-clang
+
+ if [ -z "${ANDROID_NDK_ROOT:-}" ]; then
+  for d in \
+   "${ANDROID_NDK_HOME:-}" \
+   "${ANDROID_NDK:-}" \
+   "${ANDROID_NDK_LATEST_HOME:-}" \
+   ${ANDROID_SDK_ROOT:+"$ANDROID_SDK_ROOT/ndk/28.2.13676358"} \
+   ${ANDROID_HOME:+"$ANDROID_HOME/ndk/28.2.13676358"}
+  do
+   if [ -n "$d" ] && [ -d "$d" ]; then
+    ANDROID_NDK_ROOT="$d"
+    break
+   fi
+  done
+ fi
+ if [ -z "${ANDROID_NDK_ROOT:-}" ]; then
+  for d in "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/ndk/"* "${ANDROID_HOME:-/nonexistent}/ndk/"*; do
+   if [ -d "$d" ]; then
+    ANDROID_NDK_ROOT="$d"
+    break
+   fi
+  done
+ fi
+ if [ -z "${ANDROID_NDK_ROOT:-}" ] || [ ! -d "$ANDROID_NDK_ROOT" ]; then
+  echo "ERROR: ANDROID_NDK_ROOT not found" >&2
+  exit 1
+ fi
+ export ANDROID_NDK_ROOT
+
  export ANDROID_API_LEVEL="${ANDROID_API_LEVEL:-35}"
  export ANDROID_PLATFORM="${ANDROID_PLATFORM:-android-${ANDROID_API_LEVEL}}"
- ANDROID_QMAKE_ARGS="ANDROID_API_LEVEL=${ANDROID_API_LEVEL} ANDROID_PLATFORM=${ANDROID_PLATFORM}"
- if [ -n "${ANDROID_NDK_ROOT:-}" ]; then
-  ANDROID_QMAKE_ARGS="$ANDROID_QMAKE_ARGS ANDROID_NDK_ROOT=${ANDROID_NDK_ROOT}"
- fi
+ ANDROID_QMAKE_ARGS="ANDROID_API_LEVEL=${ANDROID_API_LEVEL} ANDROID_PLATFORM=${ANDROID_PLATFORM} ANDROID_NDK_ROOT=${ANDROID_NDK_ROOT}"
 elif [ "$1" = "openbsd" ]; then
  if [ $Qtver1 = "6" ]; then
   QM=/usr/local/lib/qt6/bin/qmake
@@ -220,7 +246,9 @@ run() {
    mv "bin/android-$2/release" "$P"
   else
    mkdir -p "$P"
-   find bin -path "*android*" \( -name "*.so" -o -name "*.apk" -o -name "*.aab" \) -exec cp {} "$P/" \;
+   if [ -d "bin" ]; then
+    find bin -path "*android*" \( -name "*.so" -o -name "*.apk" -o -name "*.aab" \) -exec cp {} "$P/" \;
+   fi
   fi
   maketar "$P"
  elif [ "$1" = "linux" ] || [ "$1" = "raspberry" ]; then
