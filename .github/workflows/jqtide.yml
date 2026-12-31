@@ -12,9 +12,6 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: write
-
 env:
   QTVERSION: 6.10.3
   WEBHOOK: ${{ false }}
