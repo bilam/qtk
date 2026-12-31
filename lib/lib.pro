@@ -109,7 +109,6 @@ linux-arm-gnueabi-g++: QMAKE_TARGET.arch = armv6l
 linux-arm64: QMAKE_TARGET.arch = aarch64
 linux-aarch64: QMAKE_TARGET.arch = aarch64
 wasm|emscripten: !contains(QMAKE_TARGET.arch, wasm64): QMAKE_TARGET.arch = wasm32
-android: QMAKE_TARGET.arch = $$(ABI)
 
 # Handle 32-bit armhf chroots running on aarch64 hosts (e.g., Raspberry Pi OS Trixie chroot)
 JQT_ARCH = $$(JQT_ARCH)
@@ -136,11 +135,31 @@ android: QT -= printsupport
 ios: QT -= printsupport
 wasm|emscripten: QT -= printsupport
 
-ABI = $$(ABI)
 android {
-  !isEmpty(ABI): QMAKE_TARGET.arch = $$ABI
-  equals(QMAKE_TARGET.arch, "armeabi-v7a")|equals(QMAKE_TARGET.arch, "armv7a")|equals(QMAKE_TARGET.arch, "armv7"): QMAKE_TARGET.arch = armv7l
-  equals(QMAKE_TARGET.arch, "arm64-v8a")|equals(QMAKE_TARGET.arch, "arm64"): QMAKE_TARGET.arch = aarch64
+  android_abi = $$(ABI)
+  isEmpty(android_abi): android_abi = $$ANDROID_ABIS
+  isEmpty(android_abi): android_abi = $$ANDROID_TARGET_ARCH
+  isEmpty(android_abi): android_abi = $$QT_ARCH
+  !isEmpty(android_abi): QMAKE_TARGET.arch = $$android_abi
+
+  contains(QMAKE_TARGET.arch, .*armeabi.*)|contains(QMAKE_TARGET.arch, .*armv7.*) {
+    QMAKE_TARGET.arch = armv7l
+  } else: contains(QMAKE_TARGET.arch, .*arm64.*)|contains(QMAKE_TARGET.arch, .*aarch64.*) {
+    QMAKE_TARGET.arch = aarch64
+  } else: contains(QMAKE_TARGET.arch, .*x86_64.*)|contains(QMAKE_TARGET.arch, .*amd64.*) {
+    QMAKE_TARGET.arch = x86_64
+  } else: contains(QMAKE_TARGET.arch, .*x86.*)|contains(QMAKE_TARGET.arch, .*i686.*) {
+    QMAKE_TARGET.arch = x86
+  } else {
+    qt_libs = $$[QT_INSTALL_LIBS]
+    contains(qt_libs, .*arm64_v8a.*) {
+      QMAKE_TARGET.arch = aarch64
+    } else: contains(qt_libs, .*armv7.*) {
+      QMAKE_TARGET.arch = armv7l
+    } else {
+      QMAKE_TARGET.arch = aarch64
+    }
+  }
 }
 message(adjusted arch $$QMAKE_TARGET.arch)
 
@@ -161,7 +180,7 @@ android:equals(QMAKE_TARGET.arch , armeabi-v7a)|android:equals(QMAKE_TARGET.arch
   QMAKE_CXXFLAGS += -marm -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp
 }
 
-equals(QMAKE_TARGET.arch , aarch64):linux: {
+equals(QMAKE_TARGET.arch , aarch64):linux:!android: {
   message(building raspberry pi-3 jqt)
   DEFINES += RASPI
   QMAKE_CXXFLAGS += -march=armv8-a+crc
@@ -170,7 +189,7 @@ equals(QMAKE_TARGET.arch , aarch64):linux: {
 win32: arch = win-$$QMAKE_TARGET.arch
 android: arch = android-$$QMAKE_TARGET.arch
 macx: arch = mac-$$QMAKE_TARGET.arch
-linux: arch = linux-$$QMAKE_TARGET.arch
+!android:linux: arch = linux-$$QMAKE_TARGET.arch
 freebsd: arch = freebsd-$$QMAKE_TARGET.arch
 openbsd: arch = openbsd-$$QMAKE_TARGET.arch
 ios: arch = ios-$$QMAKE_TARGET.arch

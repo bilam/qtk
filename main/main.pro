@@ -34,15 +34,7 @@ android {
 # export JQTRPATH=JQTRPATH to enable runpath on linux
 JQTRPATH = $$(JQTRPATH)
 
-message(original arch $$QMAKE_HOST.arch)
-wasm|emscripten {
-  contains(QMAKE_TARGET.arch, wasm64) {
-    QMAKE_TARGET.arch = wasm64
-  } else {
-    QMAKE_TARGET.arch = wasm32
-  }
-} else {
-  QMAKE_TARGET.arch = $$QMAKE_HOST.arch
+message(original arch $$QMAKE_HOST.arch) wasm\vert{}emscripten { contains(QMAKE_TARGET.arch, wasm64) { QMAKE_TARGET.arch = wasm64 } else { QMAKE_TARGET.arch = wasm32 } } else { QMAKE_TARGET.arch = $$QMAKE_HOST.arch
 }
 linux-g++-32: QMAKE_TARGET.arch = x86
 linux-g++-64: QMAKE_TARGET.arch = x86_64
@@ -53,11 +45,9 @@ linux-arm: !linux-arm64: QMAKE_TARGET.arch = armv6l
 linux-arm-gnueabi-g++: QMAKE_TARGET.arch = armv6l
 linux-arm64: QMAKE_TARGET.arch = aarch64
 linux-aarch64: QMAKE_TARGET.arch = aarch64
-android: QMAKE_TARGET.arch = $$(ABI)
 
 # Handle 32-bit armhf chroots running on aarch64 hosts (e.g., Raspberry Pi OS Trixie chroot)
-JQT_ARCH = $$(JQT_ARCH)
-!isEmpty(JQT_ARCH): QMAKE_TARGET.arch = $$JQT_ARCH
+JQT_ARCH = $$(JQT_ARCH) !isEmpty(JQT_ARCH): QMAKE_TARGET.arch = $$JQT_ARCH
 !android {
   contains(QMAKESPEC, "arm-linux-gnueabihf")|contains(QMAKE_CXX, "arm-linux-gnueabihf")|contains(QMAKE_CC, "arm-linux-gnueabihf"): QMAKE_TARGET.arch = armv6l
   equals(QMAKE_TARGET.arch, "armhf")|contains(QMAKE_TARGET.arch, "armv6")|contains(QMAKE_TARGET.arch, "armv7"): QMAKE_TARGET.arch = armv6l
@@ -77,11 +67,20 @@ equals(QMAKE_TARGET.arch , arm64): QMAKE_TARGET.arch = aarch64
 }
 
 android {
-  !isEmpty(ABI): QMAKE_TARGET.arch = $$ABI
-  equals(QMAKE_TARGET.arch, "armeabi-v7a")|equals(QMAKE_TARGET.arch, "armv7a")|equals(QMAKE_TARGET.arch, "armv7"): QMAKE_TARGET.arch = armv7l
-  equals(QMAKE_TARGET.arch, "arm64-v8a")|equals(QMAKE_TARGET.arch, "arm64"): QMAKE_TARGET.arch = aarch64
-}
-message(adjusted arch $$QMAKE_TARGET.arch)
+  android_abi = $$(ABI)
+  isEmpty(android_abi): android_abi = $$ANDROID_ABIS isEmpty(android_abi): android_abi = $$ANDROID_TARGET_ARCH
+  isEmpty(android_abi): android_abi = $$QT_ARCH !isEmpty(android_abi): QMAKE_TARGET.arch = $$android_abi
+
+  contains(QMAKE_TARGET.arch, .*armeabi.*)|contains(QMAKE_TARGET.arch, .*armv7.*) {
+    QMAKE_TARGET.arch = armv7l
+  } else: contains(QMAKE_TARGET.arch, .*arm64.*)|contains(QMAKE_TARGET.arch, .*aarch64.*) {
+    QMAKE_TARGET.arch = aarch64
+  } else: contains(QMAKE_TARGET.arch, .*x86_64.*)|contains(QMAKE_TARGET.arch, .*amd64.*) {
+    QMAKE_TARGET.arch = x86_64
+  } else: contains(QMAKE_TARGET.arch, .*x86.*)|contains(QMAKE_TARGET.arch, .*i686.*) {
+    QMAKE_TARGET.arch = x86
+  } else {
+    qt_libs = $$[QT_INSTALL_LIBS] contains(qt_libs, .*arm64_v8a.*) { QMAKE_TARGET.arch = aarch64 } else: contains(qt_libs, .*armv7.*) { QMAKE_TARGET.arch = armv7l } else { QMAKE_TARGET.arch = aarch64 } } } message(adjusted arch $$QMAKE_TARGET.arch)
 
 equals(QMAKE_TARGET.arch , armv6l):linux:!android: {
   message(building raspberry pi jqt)
@@ -100,14 +99,10 @@ android:equals(QMAKE_TARGET.arch , armeabi-v7a)|android:equals(QMAKE_TARGET.arch
   QMAKE_CXXFLAGS += -marm -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp
 }
 
-win32: arch = win-$$QMAKE_TARGET.arch
-android: arch = android-$$QMAKE_TARGET.arch
-macx: arch = mac-$$QMAKE_TARGET.arch
-linux: arch = linux-$$QMAKE_TARGET.arch
-freebsd: arch = freebsd-$$QMAKE_TARGET.arch
-openbsd: arch = openbsd-$$QMAKE_TARGET.arch
-macx-ios: arch = ios-$$QMAKE_TARGET.arch
-wasm|emscripten: arch = wasm-$$QMAKE_TARGET.arch
+win32: arch = win-$$QMAKE_TARGET.arch android: arch = android-$$QMAKE_TARGET.arch
+macx: arch = mac-$$QMAKE_TARGET.arch !android:linux: arch = linux-$$QMAKE_TARGET.arch
+freebsd: arch = freebsd-$$QMAKE_TARGET.arch openbsd: arch = openbsd-$$QMAKE_TARGET.arch
+macx-ios: arch = ios-$$QMAKE_TARGET.arch wasm\vert{}emscripten: arch = wasm-$$QMAKE_TARGET.arch
 
 # uncomment the next to open windows console to display qDebug() messages
 # win32:CONFIG += console
@@ -120,24 +115,11 @@ CONFIG(debug, debug|release) {
   rel = release
 }
 
-BUILDROOT = build/$$arch/$$rel
-TARGETROOT = ../bin/$$arch/$$rel
-DESTDIR = $$TARGETROOT
-DLLDESTDIR = $$TARGETROOT
-
-OBJECTS_DIR = $$BUILDROOT/obj
-MOC_DIR = $$BUILDROOT/moc
-RCC_DIR = $$BUILDROOT/rcc
-UI_DIR = $$BUILDROOT/ui
-
-macx:CONFIG += c++11
-win32:TARGET = ../bin/jqt
-DEPENDPATH += .
-INCLUDEPATH += .
-
-DEFINES += JDLLVER=\\\"$$JDLLVER\\\"
-DEFINES += APP_VERSION=\\\"$$VERSION\\\"
-DEFINES += BUILD_VERSION=\\\"$$BUILDVERSION\\\"
+BUILDROOT = build/$$arch/$$rel TARGETROOT = ../bin/$$arch/$$rel DESTDIR = $$TARGETROOT
+DLLDESTDIR = $$TARGETROOT  OBJECTS_DIR = $$BUILDROOT/obj
+MOC_DIR = $$BUILDROOT/moc RCC_DIR = $$BUILDROOT/rcc
+UI_DIR = $$BUILDROOT/ui  macx:CONFIG += c++11 win32:TARGET = ../bin/jqt DEPENDPATH += . INCLUDEPATH += .  DEFINES += JDLLVER=\\\"$$JDLLVER\\\"
+DEFINES += APP_VERSION=\\\"$$VERSION\\\" DEFINES += BUILD_VERSION=\\\"$$BUILDVERSION\\\"
 
 # Input
 SOURCES += main.cpp jepath.cpp
@@ -161,9 +143,7 @@ macx:QMAKE_CXXFLAGS += -Wno-implicit-function-declaration
 macx:QMAKE_CXXFLAGS_WARN_ON += -Wno-unused-private-field
 macx:QMAKE_RPATHDIR += @executable_path/../Qt/Frameworks
 linux:!isEmpty(JQTRPATH) {
-QMAKE_RPATHDIR += $ORIGIN/../Qt/lib
-}
-!isEmpty(QMAKE_RPATHDIR): message(RPATHDIR = $$QMAKE_RPATHDIR)
+QMAKE_RPATHDIR += $ORIGIN/../Qt/lib } !isEmpty(QMAKE_RPATHDIR): message(RPATHDIR = $$QMAKE_RPATHDIR)
 
 # executable
 win32:LIBS += -lole32 -loleaut32 -luuid -ladvapi32

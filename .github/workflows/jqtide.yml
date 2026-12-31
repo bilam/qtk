@@ -1389,9 +1389,9 @@ jobs:
           ndk-version: r28b
           add-to-path: true
 
-      - name: Cache Qt Android installation
+      - name: Restore Qt Android cache
         id: qt-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ github.workspace }}/Qt
           key: qt-android-${{ matrix.qt_arch }}-${{ env.QTVERSION }}-ndk28b-api35-v4
@@ -1406,6 +1406,13 @@ jobs:
           arch: ${{ matrix.qt_arch }}
           dir: "${{ github.workspace }}"
           modules: "all"
+
+      - name: Save Qt Android cache
+        if: success() && steps.qt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/Qt
+          key: ${{ steps.qt-cache.outputs.cache-primary-key }}
 
       - name: Detect installed Qt version
         shell: bash
@@ -1989,7 +1996,7 @@ jobs:
 
   jinstall_jqtwasm32:
     needs: jqtwasm32
-    name: JQtide (wasm32)
+    name: Jinstall (wasm32)
     runs-on: ubuntu-24.04
     steps:
       - name: Check Git repository
