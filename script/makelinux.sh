@@ -2,7 +2,7 @@
 # shellcheck disable=SC2086
 set -evx
 
-# argument is linux|darwin|raspberry|android|openbsd|freebsd|wasm [x64|x86|arm64|armv6l|wasm32|wasm64] Qtver
+# argument is linux|darwin|raspberry|android|openbsd|freebsd|wasm [x64|x86|arm64|armv7a|armv6l|wasm32|wasm64] Qtver
 # wasm is experimental
 # Qt version, e.g. "5.15.2"
 
@@ -20,6 +20,12 @@ if [ "$1" = "wasm" ]; then
  else
   arch=wasm32
  fi
+elif [ "$1" = "android" ]; then
+ if [ "$2" = "armv7a" ]; then
+  arch=armv7a
+ else
+  arch=arm64_v8a
+ fi
 elif [ "$2" = "x64" ]; then
  arch=x86_64
 elif [ "$2" = "x86" ]; then
@@ -36,7 +42,7 @@ if [ -d "$WORKDIR/Qt/$3" ]; then
  ls -l "$WORKDIR/Qt/$3"
 fi
 B="$WORKDIR/Qt/$3/gcc_64/bin"
-if [ "$1" != "wasm" ] && [ -d "$B" ]; then
+if [ "$1" != "wasm" ] && [ "$1" != "android" ] && [ -d "$B" ]; then
  export PATH="$B:$PATH"
 fi
 
@@ -52,7 +58,13 @@ if [ "${MAKEFLAGS:-}" = '' ]; then
   par=2
  elif [ "$1" = "linux" ] || [ "$1" = "raspberry" ]; then
   par=$(nproc)
- elif [ "$1" = "darwin" ] || [ "$1" = "openbsd" ] || [ "$1" = "freebsd" ] || [ "$1" = "android" ]; then
+ elif [ "$1" = "android" ]; then
+  if command -v nproc >/dev/null 2>&1; then
+   par=$(nproc)
+  else
+   par=$(sysctl -n hw.ncpu)
+  fi
+ elif [ "$1" = "darwin" ] || [ "$1" = "openbsd" ] || [ "$1" = "freebsd" ]; then
   par=$(sysctl -n hw.ncpu)
  else
   par=2
@@ -64,6 +76,7 @@ echo "MAKEFLAGS=$MAKEFLAGS"
 # following required on github actions, not needed on desktop:
 cp -R lib/images .
 
+ANDROID_QMAKE_ARGS=""
 if [ "$1" = "wasm" ]; then
  WASM_QT_DIR=""
  for d in \
@@ -81,6 +94,23 @@ if [ "$1" = "wasm" ]; then
  fi
  QM="$WASM_QT_DIR/bin/qmake"
  export QMAKESPEC=wasm-emscripten
+elif [ "$1" = "android" ]; then
+ ANDROID_QT_ARCH="android_${arch}"
+ if [ ! -x "$WORKDIR/Qt/$3/$ANDROID_QT_ARCH/bin/qmake" ] && [ -x "$WORKDIR/Qt/$3/android_$2/bin/qmake" ]; then
+  ANDROID_QT_ARCH="android_$2"
+ fi
+ QM="$WORKDIR/Qt/$3/$ANDROID_QT_ARCH/bin/qmake"
+ if [ ! -x "$QM" ]; then
+  echo "ERROR: Qt Android qmake not found under $WORKDIR/Qt/$3" >&2
+  exit 1
+ fi
+ export QMAKESPEC=android-clang
+ export ANDROID_API_LEVEL="${ANDROID_API_LEVEL:-35}"
+ export ANDROID_PLATFORM="${ANDROID_PLATFORM:-android-${ANDROID_API_LEVEL}}"
+ ANDROID_QMAKE_ARGS="ANDROID_API_LEVEL=${ANDROID_API_LEVEL} ANDROID_PLATFORM=${ANDROID_PLATFORM}"
+ if [ -n "${ANDROID_NDK_ROOT:-}" ]; then
+  ANDROID_QMAKE_ARGS="$ANDROID_QMAKE_ARGS ANDROID_NDK_ROOT=${ANDROID_NDK_ROOT}"
+ fi
 elif [ "$1" = "openbsd" ]; then
  if [ $Qtver1 = "6" ]; then
   QM=/usr/local/lib/qt6/bin/qmake
@@ -142,6 +172,8 @@ run() {
   else
    P=jqt-wasm32
   fi
+ elif [ "$1" = "android" ]; then
+  P=jqt-android-"$2"
  else
   P=jqt-"$1""$SUF"
  fi
@@ -155,6 +187,8 @@ run() {
  rm -f .qmake.stash Makefile
  if [ "$1" = "wasm" ]; then
   "$QM" -spec wasm-emscripten "QMAKE_TARGET.arch=$arch" && emmake make
+ elif [ "$1" = "android" ]; then
+  "$QM" -spec android-clang $ANDROID_QMAKE_ARGS && make
  elif [ "$1" = "raspberry" ] && [ "$2" = "armv6l" ] && [ "${QMAKESPEC:-}" = "linux-g++" ]; then
   "$QM" -spec linux-g++ QMAKE_CC="${QMAKE_CC:-gcc}" QMAKE_CXX="${QMAKE_CXX:-g++}" QMAKE_LINK="${QMAKE_LINK:-g++}" && make
  else
@@ -165,6 +199,8 @@ run() {
  rm -f .qmake.stash Makefile
  if [ "$1" = "wasm" ]; then
   "$QM" -spec wasm-emscripten "QMAKE_TARGET.arch=$arch" && emmake make
+ elif [ "$1" = "android" ]; then
+  "$QM" -spec android-clang $ANDROID_QMAKE_ARGS && make
  elif [ "$1" = "raspberry" ] && [ "$2" = "armv6l" ] && [ "${QMAKESPEC:-}" = "linux-g++" ]; then
   "$QM" -spec linux-g++ QMAKE_CC="${QMAKE_CC:-gcc}" QMAKE_CXX="${QMAKE_CXX:-g++}" QMAKE_LINK="${QMAKE_LINK:-g++}" && make
  else
@@ -173,6 +209,16 @@ run() {
  cd -
  if [ "$1" = "wasm" ]; then
   mv "bin/wasm-$arch/release" "$P"
+  maketar "$P"
+ elif [ "$1" = "android" ]; then
+  if [ -d "bin/android-$arch/release" ]; then
+   mv "bin/android-$arch/release" "$P"
+  elif [ -d "bin/android-$2/release" ]; then
+   mv "bin/android-$2/release" "$P"
+  else
+   mkdir -p "$P"
+   find bin -path "*android*" \( -name "*.so" -o -name "*.apk" -o -name "*.aab" \) -exec cp {} "$P/" \;
+  fi
   maketar "$P"
  elif [ "$1" = "linux" ] || [ "$1" = "raspberry" ]; then
   mv bin/linux-$arch/release "$P"
@@ -200,7 +246,7 @@ run() {
  rm -rf "$P"
 }
 
-if [ "$1" = "wasm" ]; then
+if [ "$1" = "wasm" ] || [ "$1" = "android" ]; then
  :
 elif [ $Qtver1 = "6" ]; then
  QM="${QM:-qmake6}"

@@ -114,20 +114,23 @@ android: QMAKE_TARGET.arch = $$(ABI)
 # Handle 32-bit armhf chroots running on aarch64 hosts (e.g., Raspberry Pi OS Trixie chroot)
 JQT_ARCH = $$(JQT_ARCH)
 !isEmpty(JQT_ARCH): QMAKE_TARGET.arch = $$JQT_ARCH
-contains(QMAKESPEC, "arm-linux-gnueabihf")|contains(QMAKE_CXX, "arm-linux-gnueabihf")|contains(QMAKE_CC, "arm-linux-gnueabihf"): QMAKE_TARGET.arch = armv6l
-equals(QMAKE_TARGET.arch, "armhf")|contains(QMAKE_TARGET.arch, "armv6")|contains(QMAKE_TARGET.arch, "armv7"): QMAKE_TARGET.arch = armv6l
+!android {
+  contains(QMAKESPEC, "arm-linux-gnueabihf")|contains(QMAKE_CXX, "arm-linux-gnueabihf")|contains(QMAKE_CC, "arm-linux-gnueabihf"): QMAKE_TARGET.arch = armv6l
+  equals(QMAKE_TARGET.arch, "armhf")|contains(QMAKE_TARGET.arch, "armv6")|contains(QMAKE_TARGET.arch, "armv7"): QMAKE_TARGET.arch = armv6l
 
-# In armhf chroots on aarch64 hosts, QMAKE_HOST.arch can report aarch64
-contains(QMAKESPEC, "arm-linux-gnueabihf")|contains(QMAKE_CXX, "arm-linux-gnueabihf")|contains(QMAKE_TARGET.arch, "armv6")|contains(QMAKE_TARGET.arch, "armhf") {
-  QMAKE_TARGET.arch = armv6l
+  # In armhf chroots on aarch64 hosts, QMAKE_HOST.arch can report aarch64
+  contains(QMAKESPEC, "arm-linux-gnueabihf")|contains(QMAKE_CXX, "arm-linux-gnueabihf")|contains(QMAKE_TARGET.arch, "armv6")|contains(QMAKE_TARGET.arch, "armhf") {
+    QMAKE_TARGET.arch = armv6l
+  }
 }
 
 # normalization rules
 equals(QMAKE_TARGET.arch , i686): QMAKE_TARGET.arch = x86
 equals(QMAKE_TARGET.arch , amd64): QMAKE_TARGET.arch = x86_64
 equals(QMAKE_TARGET.arch , arm64): QMAKE_TARGET.arch = aarch64
-equals(QMAKE_TARGET.arch , armv7l): QMAKE_TARGET.arch = armv6l
-message(adjusted arch $$QMAKE_TARGET.arch)
+!android {
+  equals(QMAKE_TARGET.arch , armv7l): QMAKE_TARGET.arch = armv6l
+}
 
 android: QT -= printsupport
 ios: QT -= printsupport
@@ -136,7 +139,10 @@ wasm|emscripten: QT -= printsupport
 ABI = $$(ABI)
 android {
   !isEmpty(ABI): QMAKE_TARGET.arch = $$ABI
+  equals(QMAKE_TARGET.arch, "armeabi-v7a")|equals(QMAKE_TARGET.arch, "armv7a")|equals(QMAKE_TARGET.arch, "armv7"): QMAKE_TARGET.arch = armv7l
+  equals(QMAKE_TARGET.arch, "arm64-v8a")|equals(QMAKE_TARGET.arch, "arm64"): QMAKE_TARGET.arch = aarch64
 }
+message(adjusted arch $$QMAKE_TARGET.arch)
 
 equals(QMAKE_TARGET.arch , armv6l):linux:!android: {
   message(building raspberry pi jqt)
@@ -150,7 +156,7 @@ equals(QMAKE_TARGET.arch , armv7l):linux:!android: {
   QMAKE_CXXFLAGS += -marm -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard
 }
 
-android:equals(QMAKE_TARGET.arch , armeabi-v7a)|android:equals(QMAKE_TARGET.arch , armv7a) {
+android:equals(QMAKE_TARGET.arch , armeabi-v7a)|android:equals(QMAKE_TARGET.arch , armv7a)|android:equals(QMAKE_TARGET.arch , armv7l) {
   message(building android armv7 jqt)
   QMAKE_CXXFLAGS += -marm -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp
 }
