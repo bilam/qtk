@@ -13,8 +13,8 @@ env:
 
 jobs:
   all:
-    #if: false
-    if: true
+    if: false
+    #if: true
     runs-on: ubuntu-latest
     steps:
       - run: echo "Runall jobs"
@@ -1366,7 +1366,7 @@ jobs:
           replacesArtifacts: true
 
   jqtandroid:
-    needs: all
+    # needs: all
     name: JQtide (Android ${{ matrix.arch }})
     runs-on: ubuntu-24.04
     strategy:
