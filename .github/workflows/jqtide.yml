@@ -13,8 +13,8 @@ env:
 
 jobs:
   all:
-    if: false
-    #if: true
+    #if: false
+    if: true
     runs-on: ubuntu-latest
     steps:
       - run: echo "Runall jobs"
@@ -1366,7 +1366,7 @@ jobs:
           replacesArtifacts: true
 
   jqtandroid:
-    # needs: all
+    needs: all
     name: JQtide (Android ${{ matrix.arch }})
     runs-on: ubuntu-24.04
     strategy:
@@ -1376,7 +1376,7 @@ jobs:
           - arch: arm64
             qt_arch: android_arm64_v8a
           - arch: armv7a
-            qt_arch: android_armv7a
+            qt_arch: android_armv7
     steps:
       - name: Check Git repository
         uses: actions/checkout@v6
@@ -1412,8 +1412,14 @@ jobs:
         run: |
           QT_DIR="$(find "${{ github.workspace }}/Qt" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort -V | tail -n 1)"
           DETECTED_QT="$(basename "$QT_DIR" 2>/dev/null || true)"
-          QMAKE_BIN="$QT_DIR/${{ matrix.qt_arch }}/bin/qmake"
-          if [ -x "$QMAKE_BIN" ]; then
+          QMAKE_BIN=""
+          for cand in "${{ matrix.qt_arch }}" "android_armv7" "android_armv7a" "android_arm64_v8a"; do
+            if [ -x "$QT_DIR/$cand/bin/qmake" ]; then
+              QMAKE_BIN="$QT_DIR/$cand/bin/qmake"
+              break
+            fi
+          done
+          if [ -n "$QMAKE_BIN" ]; then
             DETECTED_QT="$("$QMAKE_BIN" -query QT_VERSION 2>/dev/null || echo "$DETECTED_QT")"
           fi
           if [ -n "$DETECTED_QT" ]; then
@@ -1983,7 +1989,7 @@ jobs:
 
   jinstall_jqtwasm32:
     needs: jqtwasm32
-    name: Jinstall (wasm32)
+    name: JQtide (wasm32)
     runs-on: ubuntu-24.04
     steps:
       - name: Check Git repository
@@ -2003,7 +2009,7 @@ jobs:
 
   jinstall_jqtwasm64:
     needs: jqtwasm64
-    name: Jinstall (wasm64)
+    name: JQtide (wasm64)
     runs-on: ubuntu-24.04
     steps:
       - name: Check Git repository

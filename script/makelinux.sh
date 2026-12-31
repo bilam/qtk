@@ -22,7 +22,7 @@ if [ "$1" = "wasm" ]; then
  fi
 elif [ "$1" = "android" ]; then
  if [ "$2" = "armv7a" ]; then
-  arch=armv7a
+  arch=armv7
  else
   arch=arm64_v8a
  fi
@@ -95,15 +95,18 @@ if [ "$1" = "wasm" ]; then
  QM="$WASM_QT_DIR/bin/qmake"
  export QMAKESPEC=wasm-emscripten
 elif [ "$1" = "android" ]; then
- ANDROID_QT_ARCH="android_${arch}"
- if [ ! -x "$WORKDIR/Qt/$3/$ANDROID_QT_ARCH/bin/qmake" ] && [ -x "$WORKDIR/Qt/$3/android_$2/bin/qmake" ]; then
-  ANDROID_QT_ARCH="android_$2"
- fi
- QM="$WORKDIR/Qt/$3/$ANDROID_QT_ARCH/bin/qmake"
- if [ ! -x "$QM" ]; then
+ ANDROID_QT_ARCH=""
+ for cand in "android_${arch}" "android_armv7" "android_armv7a" "android_$2"; do
+  if [ -x "$WORKDIR/Qt/$3/$cand/bin/qmake" ]; then
+   ANDROID_QT_ARCH="$cand"
+   break
+  fi
+ done
+ if [ -z "$ANDROID_QT_ARCH" ]; then
   echo "ERROR: Qt Android qmake not found under $WORKDIR/Qt/$3" >&2
   exit 1
  fi
+ QM="$WORKDIR/Qt/$3/$ANDROID_QT_ARCH/bin/qmake"
  export QMAKESPEC=android-clang
  export ANDROID_API_LEVEL="${ANDROID_API_LEVEL:-35}"
  export ANDROID_PLATFORM="${ANDROID_PLATFORM:-android-${ANDROID_API_LEVEL}}"
