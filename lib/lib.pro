@@ -332,8 +332,8 @@ HEADERS += \
  wd/qwidget.h wd/scrollarea.h wd/scrollbar.h wd/gl2class.h wd/drawobj.h \
  wd/multimedia.h wd/svgview.h wd/svgview2.h
 
-contains(DEFINES,QT60) {
-  !wasm:!emscripten: qtHaveModule(gui-private): QT += gui-private
+contains(DEFINES,QT60):!wasm:!emscripten {
+  qtHaveModule(gui-private): QT += gui-private
   INCLUDEPATH += excel/header
   HEADERS += \
    excel/header/xlsxabstractooxmlfile_p.h \
