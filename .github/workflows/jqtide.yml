@@ -12,14 +12,17 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: write
+
 env:
   QTVERSION: 6.10.3
   WEBHOOK: ${{ false }}
 
 jobs:
   all:
-    #if: false
-    if: true
+    if: false
+    #if: true
     runs-on: ubuntu-latest
     steps:
       - run: echo "Runall jobs"
@@ -41,7 +44,7 @@ jobs:
   # ======================================================================
 
   jqtlinux:
-    needs: all
+    # needs: all
     name: JQtide (Linux)
     runs-on: ubuntu-24.04
     steps:
@@ -1160,6 +1163,12 @@ jobs:
             pkg_add curl zip gmake
             export CC=clang
             script/installqt.sh openbsd x64 ${{ env.QTVERSION }}
+            mkdir -p qt1 qt2
+            tar -xzf jqt-openbsd-slim.tar.gz -C qt1/bin
+            chmod +x qt1/bin/jqt
+            tar -xzf jqt-openbsd.tar.gz -C qt2/bin
+            chmod +x qt2/bin/jqt
+            ls -la qt1 qt2 || true
             script/testinstall.sh openbsd x64 ${{ env.QTVERSION }}
             touch jobdone
 
@@ -1235,6 +1244,11 @@ jobs:
             pkg install -y curl zip gmake
             export CC=clang
             script/installqt.sh freebsd x64 ${{ env.QTVERSION }}
+            mkdir -p qt1 qt2
+            tar -xzf jqt-freebsd-slim.tar.gz -C qt1/bin
+            chmod +x qt1/bin/jqt
+            tar -xzf jqt-freebsd.tar.gz -C qt2/bin
+            chmod +x qt2/bin/jqt
             ls -la qt1 qt2 || true
             yes | script/testinstall.sh freebsd x64 ${{ env.QTVERSION }}
             touch jobdone
