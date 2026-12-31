@@ -436,7 +436,7 @@ SOURCES += \
  wd/qwidget.cpp wd/scrollarea.cpp wd/scrollbar.cpp wd/drawobj.cpp \
  wd/multimedia.cpp wd/svgview.cpp wd/svgview2.cpp
 
-contains(DEFINES,QT60) {
+contains(DEFINES,QT60):!wasm:!emscripten {
   SOURCES += wd/xl.cpp \
    excel/source/xlsxabstractooxmlfile.cpp \
    excel/source/xlsxabstractsheet.cpp \
