@@ -45,7 +45,15 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Cache Qt installation
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/Qt
+          key: qt-linux-gcc64-${{ env.QTVERSION }}-all-v4
+
       - name: Install Qt from source
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: jurplel/install-qt-action@v4
         with:
           aqtversion: "==3.3.*"
@@ -104,7 +112,15 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Cache Qt installation
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/Qt
+          key: qt-macos-x64-${{ env.QTVERSION }}-all-v4
+
       - name: Install Qt from source
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QTVERSION }}
@@ -168,7 +184,15 @@ jobs:
           script/install-rpi.sh
           sudo apt-get update -y
 
+      - name: Cache Qt installation
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/Qt
+          key: qt-linux-arm64-${{ env.QTVERSION }}-all-v4
+
       - name: Install Qt from source
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: jurplel/install-qt-action@v4
         with:
           aqtversion: "==3.3.*"
@@ -428,6 +452,16 @@ jobs:
         shell: bash
         run: echo "version=${QTVERSION}" >> "$GITHUB_OUTPUT"
 
+      - name: Cache Qt/aqt downloads
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ github.workspace }}/Qt
+            ~/.cache/aqt
+            /tmp/qt-cache
+          key: rpi32-arm-${{ env.QTVERSION }}-${{ hashFiles('script/installqt.sh') }}
+
       - name: Register QEMU arm32 binfmt
         shell: bash
         run: |
@@ -447,6 +481,7 @@ jobs:
             -e CXX=g++ \
             -e QMAKE_CC=gcc \
             -e QMAKE_CXX=g++ \
+            -e QT_CACHE_HIT="${{ steps.qt-cache.outputs.cache-hit }}" \
             -v "${{ github.workspace }}:/work" \
             -w /work \
             arm32v7/debian:bookworm \
@@ -457,7 +492,9 @@ jobs:
               apt-get install -y --no-install-recommends ca-certificates curl git sudo build-essential pkg-config
               ln -sf /usr/bin/gcc /usr/local/bin/arm-linux-gnueabi-gcc
               ln -sf /usr/bin/g++ /usr/local/bin/arm-linux-gnueabi-g++
-              script/installqt.sh raspberry armv6l '"${QTVERSION}"'
+              if [ "$QT_CACHE_HIT" != "true" ] || [ ! -d /work/Qt/'"${QTVERSION}"' ]; then
+                script/installqt.sh raspberry armv6l '"${QTVERSION}"'
+              fi
               QT_DIR="$(find /work/Qt -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort -V | tail -n 1)"
               DETECTED_QT="$(basename "$QT_DIR" 2>/dev/null || true)"
               [ -n "$DETECTED_QT" ] && echo "$DETECTED_QT" > /work/.qt_version
@@ -509,6 +546,14 @@ jobs:
     steps:
       - name: Checkout Git repository
         uses: actions/checkout@v6
+
+      - name: Cache Qt/pkg downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/aqt
+            /tmp/qt-cache
+          key: openbsd-x64-${{ env.QTVERSION }}-${{ hashFiles('script/installqt.sh') }}
 
       - name: Install Qt, Compile JQtide
         uses: vmactions/openbsd-vm@v1
@@ -624,6 +669,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           submodules: recursive
+
+      - name: Cache Qt/pkg downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/aqt
+            /tmp/qt-cache
+          key: freebsd-x64-${{ env.QTVERSION }}-${{ hashFiles('script/installqt.sh') }}
 
       - name: Install Qt, Compile JQtide
         uses: vmactions/freebsd-vm@v1
@@ -754,7 +807,15 @@ jobs:
         with:
           arch: amd64
 
+      - name: Cache Qt installation
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}\Qt
+          key: qt-win-msvc2022-64-${{ env.QTVERSION }}-all-v4
+
       - name: Install Qt from source
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QTVERSION }}
@@ -835,7 +896,15 @@ jobs:
         with:
           arch: x86
 
+      - name: Cache Qt 5 x86 installation
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}\Qt
+          key: qt-win-msvc2019-x86-${{ env.QTVERSION }}-v4
+
       - name: Install Qt 5 x86 via aqt
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
@@ -899,7 +968,15 @@ jobs:
         with:
           arch: arm64
 
+      - name: Cache Qt installation
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}\Qt
+          key: qt-win-msvc2022-arm64-${{ env.QTVERSION }}-all-v4
+
       - name: Install Qt from source
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QTVERSION }}
@@ -961,7 +1038,15 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Cache Qt wasm installation
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/Qt
+          key: qt-wasm-multithread-${{ env.QTVERSION }}-all-v4.4.2
+
       - name: Install Qt from source wasm
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: Kidev/install-qt-action@v4.4.2
         with:
           version: ${{ env.QTVERSION }}
@@ -1038,7 +1123,15 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Cache Qt wasm installation
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/Qt
+          key: qt-wasm-multithread-${{ env.QTVERSION }}-all-v4.4.2
+
       - name: Install Qt from source wasm
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: Kidev/install-qt-action@v4.4.2
         with:
           version: ${{ env.QTVERSION }}
@@ -1115,7 +1208,15 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Cache Qt desktop + ios installation
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/Qt
+          key: qt-ios-desktop-ios-${{ env.QTVERSION }}-all-v4
+
       - name: Install Qt from source
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QTVERSION }}
@@ -1125,6 +1226,7 @@ jobs:
           aqtversion: "==3.3.*"
 
       - name: Install Qt from source ios
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QTVERSION }}
@@ -1191,7 +1293,15 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Cache Qt desktop + ios installation
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/Qt
+          key: qt-ios-desktop-ios-${{ env.QTVERSION }}-all-v4
+
       - name: Install Qt from source
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QTVERSION }}
@@ -1201,6 +1311,7 @@ jobs:
           aqtversion: "==3.3.*"
 
       - name: Install Qt from source ios
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QTVERSION }}
@@ -1359,7 +1470,15 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y unzip
 
+      - name: Cache Qt installation
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/Qt
+          key: qt-linux-arm64-${{ env.QTVERSION }}-all-v4
+
       - name: Install Qt from source
+        if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: jurplel/install-qt-action@v4
         with:
           aqtversion: "==3.3.*"
@@ -1546,6 +1665,14 @@ jobs:
         with:
           name: pkg-jqt-openbsd
 
+      - name: Cache Qt/pkg downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/aqt
+            /tmp/qt-cache
+          key: openbsd-x64-${{ env.QTVERSION }}-${{ hashFiles('script/installqt.sh') }}
+
       - name: Install Qt, Test Jinstall
         uses: vmactions/openbsd-vm@v1
         with:
@@ -1581,6 +1708,14 @@ jobs:
         uses: actions/download-artifact@v5
         with:
           name: pkg-jqt-openbsd-arm64
+
+      - name: Cache Qt/pkg downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/aqt
+            /tmp/qt-cache
+          key: openbsd-arm64-${{ env.QTVERSION }}-${{ hashFiles('script/installqt.sh') }}
 
       - name: Install Qt, Test Jinstall
         uses: vmactions/openbsd-vm@v1
@@ -1619,6 +1754,14 @@ jobs:
         uses: actions/download-artifact@v5
         with:
           name: pkg-jqt-freebsd
+
+      - name: Cache Qt/pkg downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/aqt
+            /tmp/qt-cache
+          key: freebsd-x64-${{ env.QTVERSION }}-${{ hashFiles('script/installqt.sh') }}
 
       - name: Install Qt, Test Jinstall
         uses: vmactions/freebsd-vm@v1
@@ -1664,6 +1807,14 @@ jobs:
         uses: actions/download-artifact@v5
         with:
           name: pkg-jqt-freebsd-arm64
+
+      - name: Cache Qt/pkg downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/aqt
+            /tmp/qt-cache
+          key: freebsd-arm64-${{ env.QTVERSION }}-${{ hashFiles('script/installqt.sh') }}
 
       - name: Install Qt, Test Jinstall
         uses: vmactions/freebsd-vm@v1
@@ -1775,7 +1926,7 @@ jobs:
 
   jinstall_jqtwasm64:
     needs: jqtwasm64
-    name: Jinstall (wasm64)
+    name: JQtide (wasm64)
     runs-on: ubuntu-24.04
     steps:
       - name: Check Git repository
