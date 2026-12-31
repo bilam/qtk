@@ -386,6 +386,7 @@ jobs:
               script/installqt.sh raspberry armv6l '"${QTVERSION}"'
               QMAKESPEC=linux-g++ script/makelinux.sh raspberry armv6l '"${QTVERSION}"'
             '
+
       - name: Promote arm32 archive to workspace root
         shell: bash
         run: |
