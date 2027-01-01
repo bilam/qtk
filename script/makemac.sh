@@ -165,7 +165,7 @@ run_target() {
       build_one_arch "ios" "arm64" "$qt_ios_dev" "$pkg_name" "iphoneos"
       ;;
     ios-sim)
-      build_one_arch "ios-sim" "x86_64" "$qt_ios_sim" "$pkg_name" "iphonesimulator"
+      build_one_arch "ios-sim" "${IOS_SIM_ARCH:-arm64}" "$qt_ios_sim" "$pkg_name" "iphonesimulator"
       ;;
     *)
       echo "Unsupported target: $target_os" >&2

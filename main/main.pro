@@ -50,7 +50,9 @@ wasm|emscripten {
   } else {
     QMAKE_TARGET.arch = wasm32
   }
+  DEFINES += JQTSTATIC
 } else:ios {
+  DEFINES += JQTSTATIC
   # Prefer explicit target arch over host arch (important for iOS device vs simulator)
   !isEmpty(QMAKE_APPLE_DEVICE_ARCHS) {
     contains(QMAKE_APPLE_DEVICE_ARCHS, x86_64):!contains(QMAKE_APPLE_DEVICE_ARCHS, arm64) {
@@ -209,8 +211,8 @@ win32:SOURCES += dllsrc/jdllcomx.cpp
 win32:HEADERS += dllsrc/jexe.h dllsrc/jdllcom.h dllsrc/jdlltype.h
 
 # macOS-specific sources (Objective-C).
-macx:OBJECTIVE_SOURCES += disableWindowTabbing.mm
-macx:LIBS += -framework AppKit
+macx:!ios:OBJECTIVE_SOURCES += disableWindowTabbing.mm
+macx:!ios:LIBS += -framework AppKit
 
 win32-msvc*:DEFINES += _CRT_SECURE_NO_WARNINGS
 win32-arm64*:DEFINES += _CRT_SECURE_NO_WARNINGS
@@ -230,6 +232,20 @@ QMAKE_RPATHDIR += $ORIGIN/../Qt/lib
 !isEmpty(QMAKE_RPATHDIR): message(RPATHDIR = $$QMAKE_RPATHDIR)
 
 # executable
+wasm|emscripten|ios|macx-ios {
+  JQTSLIM = $$(JQTSLIM)
+  !lessThan(QT_MAJOR_VERSION, 6) {
+    qtHaveModule(core5compat): QT += core5compat
+    QT += openglwidgets
+  }
+  QT += widgets opengl svg
+  !wasm:!emscripten: QT += websockets
+  isEmpty(JQTSLIM) {
+    qtHaveModule(multimediawidgets): QT += multimediawidgets
+  }
+  LIBS += -L$$TARGETROOT -ljqt
+  PRE_TARGETDEPS += $$TARGETROOT/libjqt.a
+}
 win32:LIBS += -lole32 -loleaut32 -luuid -ladvapi32
 win32:RC_FILE = jqt.rc
 win32-msvc*:QMAKE_LFLAGS += /STACK:0xc00000

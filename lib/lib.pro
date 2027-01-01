@@ -11,7 +11,9 @@ DEFINES += QTWEBSOCKET  # comment this line if QtWebsocket is unwanted
 
 wasm|emscripten {
   DEFINES -= QTWEBSOCKET
+  CONFIG += staticlib
 }
+ios: CONFIG += staticlib
 
 !lessThan(QT_MAJOR_VERSION, 5) {
  DEFINES += QT50

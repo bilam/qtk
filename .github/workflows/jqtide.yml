@@ -1384,6 +1384,8 @@ jobs:
             qt_arch: android_arm64_v8a
           - arch: armv7a
             qt_arch: android_armv7
+          - arch: x86_64
+            qt_arch: android_x86_64
     steps:
       - name: Check Git repository
         uses: actions/checkout@v6
@@ -1427,7 +1429,7 @@ jobs:
           QT_DIR="$(find "${{ github.workspace }}/Qt" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort -V | tail -n 1)"
           DETECTED_QT="$(basename "$QT_DIR" 2>/dev/null || true)"
           QMAKE_BIN=""
-          for cand in "${{ matrix.qt_arch }}" "android_armv7" "android_armv7a" "android_arm64_v8a"; do
+          for cand in "${{ matrix.qt_arch }}" "android_armv7" "android_armv7a" "android_arm64_v8a" "android_x86_64"; do
             if [ -x "$QT_DIR/$cand/bin/qmake" ]; then
               QMAKE_BIN="$QT_DIR/$cand/bin/qmake"
               break
@@ -2023,7 +2025,7 @@ jobs:
 
   jinstall_jqtwasm64:
     needs: jqtwasm64
-    name: JQtide (wasm64)
+    name: Jinstall (wasm64)
     runs-on: ubuntu-24.04
     steps:
       - name: Check Git repository
@@ -2040,4 +2042,126 @@ jobs:
         shell: bash
         run: |
           echo "No host/browser jinstall test configured for wasm64"
+
+  jinstall_jqtios_sim:
+    needs: jqtios_sim
+    name: Jinstall (ios simulator)
+    runs-on: macos-26
+    steps:
+      - name: Check Git repository
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Download JQtide artifacts
+        uses: actions/download-artifact@v5
+        with:
+          name: pkg-jqt-ios-sim
+
+      - name: Smoke test in headless iOS Simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/ios-sim-test && mkdir -p /tmp/ios-sim-test
+          tar -xzf jqt-ios-sim-slim.tar.gz -C /tmp/ios-sim-test
+          ls -la /tmp/ios-sim-test
+          APP_PATH="$(find /tmp/ios-sim-test -maxdepth 3 -name '*.app' -print -quit)"
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: No .app bundle found in jqt-ios-sim-slim.tar.gz" >&2
+            exit 1
+          fi
+          BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")"
+          SIM_UDID="$(python3 - << 'EOF'
+          import json, subprocess, sys
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          for runtime, devices in sorted(data.get("devices", {}).items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(d["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          EOF
+          )"
+          echo "Using simulator $SIM_UDID for $BUNDLE_ID ($APP_PATH)"
+          cleanup() {
+            xcrun simctl shutdown "$SIM_UDID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          xcrun simctl boot "$SIM_UDID"
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl install "$SIM_UDID" "$APP_PATH"
+          xcrun simctl launch --terminate-running-process "$SIM_UDID" "$BUNDLE_ID"
+          sleep 5
+          xcrun simctl io "$SIM_UDID" screenshot ios-sim-smoke.png
+          echo "iOS simulator headless smoke test passed."
+
+      - name: Upload iOS simulator screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-ios-sim
+          path: ios-sim-smoke.png
+          if-no-files-found: ignore
+          overwrite: true
+
+  jinstall_jqtandroid:
+    needs: jqtandroid
+    name: Jinstall (Android ${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            elf_match: "ARM aarch64"
+          - arch: armv7a
+            elf_match: "ARM, EABI5"
+          - arch: x86_64
+            elf_match: "x86-64"
+    steps:
+      - name: Check Git repository
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Download JQtide artifacts
+        uses: actions/download-artifact@v5
+        with:
+          name: pkg-jqt-android-${{ matrix.arch }}
+
+      - name: Verify Android artifacts and ABI
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pkg in "jqt-android-${{ matrix.arch }}.tar.gz" "jqt-android-${{ matrix.arch }}-slim.tar.gz"; do
+            dir="/tmp/android-test-${pkg%.tar.gz}"
+            rm -rf "$dir" && mkdir -p "$dir"
+            tar -xzf "$pkg" -C "$dir"
+            echo "=== Contents of $pkg ==="
+            find "$dir" -maxdepth 4 -type f | sort
+            SO_FILES="$(find "$dir" -name '*.so' | sort)"
+            if [ -z "$SO_FILES" ]; then
+              echo "ERROR: No .so files found in $pkg" >&2
+              exit 1
+            fi
+            while IFS= read -r so; do
+              INFO="$(file "$so")"
+              echo "$INFO"
+              if ! echo "$INFO" | grep -q "${{ matrix.elf_match }}"; then
+                echo "ERROR: Unexpected ELF architecture for $so (expected '${{ matrix.elf_match }}')" >&2
+                exit 1
+              fi
+              readelf -d "$so" | grep NEEDED || true
+            done <<< "$SO_FILES"
+            APK_FILES="$(find "$dir" -name '*.apk' | sort)"
+            if [ -n "$APK_FILES" ]; then
+              while IFS= read -r apk; do
+                echo "Checking APK integrity: $apk"
+                unzip -t "$apk" > /dev/null
+              done <<< "$APK_FILES"
+            fi
+          done
+          echo "Android ${{ matrix.arch }} artifact verification passed."
 
