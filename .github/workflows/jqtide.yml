@@ -13,8 +13,8 @@ env:
 
 jobs:
   all:
-    if: false
-    #if: true
+    #if: false
+    if: true
     runs-on: ubuntu-latest
     steps:
       - run: echo "Runall jobs"
@@ -50,7 +50,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/Qt
-          key: qt-linux-gcc64-${{ env.QTVERSION }}-all-v4
+          key: qt-linux-gcc64-${{ env.QTVERSION }}-full-v1
 
       - name: Install Qt from source
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -62,7 +62,7 @@ jobs:
           target: "desktop"
           arch: "linux_gcc_64"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtwebsockets qtsvg qtmultimedia qtwebengine qtwebchannel qtpositioning"
 
       - name: Detect installed Qt version
         shell: bash
@@ -105,19 +105,19 @@ jobs:
   jqtmacos:
     needs: all
     name: JQtide (macOS)
-    runs-on: macos-26-intel
+    runs-on: macos-26
     steps:
       - name: Check Git repository
         uses: actions/checkout@v6
         with:
           submodules: recursive
 
-      - name: Cache Qt installation
+      - name: Restore Qt installation cache
         id: qt-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ github.workspace }}/Qt
-          key: qt-macos-x64-${{ env.QTVERSION }}-all-v4
+          key: qt-macos-${{ env.QTVERSION }}-full-v1
 
       - name: Install Qt from source
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -126,8 +126,15 @@ jobs:
           version: ${{ env.QTVERSION }}
           target: "desktop"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtwebsockets qtsvg qtmultimedia qtwebengine qtwebchannel qtpositioning"
           aqtversion: "==3.3.*"
+
+      - name: Save Qt installation cache
+        if: success() && steps.qt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/Qt
+          key: ${{ steps.qt-cache.outputs.cache-primary-key }}
 
       - name: Detect installed Qt version
         shell: bash
@@ -189,7 +196,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/Qt
-          key: qt-linux-arm64-${{ env.QTVERSION }}-all-v4
+          key: qt-linux-arm64-${{ env.QTVERSION }}-full-v1
 
       - name: Install Qt from source
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -201,7 +208,7 @@ jobs:
           target: "desktop"
           arch: "linux_gcc_arm64"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtwebsockets qtsvg qtmultimedia qtwebengine qtwebchannel qtpositioning"
 
       - name: Detect installed Qt version
         shell: bash
@@ -812,7 +819,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}\Qt
-          key: qt-win-msvc2022-64-${{ env.QTVERSION }}-all-v4
+          key: qt-win-msvc2022-64-${{ env.QTVERSION }}-full-v1
 
       - name: Install Qt from source
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -823,7 +830,7 @@ jobs:
           target: "desktop"
           arch: "win64_msvc2022_64"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtwebsockets qtsvg qtmultimedia qtwebengine qtwebchannel qtpositioning"
           aqtversion: "==3.3.*"
 
       - name: Detect installed Qt version
@@ -901,7 +908,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}\Qt
-          key: qt-win-msvc2019-x86-${{ env.QTVERSION }}-v4
+          key: qt-win-msvc2019-x86-${{ env.QTVERSION }}-full-v1
 
       - name: Install Qt 5 x86 via aqt
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -909,7 +916,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install "aqtinstall<3.3"
-          aqt install-qt windows desktop ${{ env.QTVERSION }} win32_msvc2019 --outputdir "${{ github.workspace }}\Qt"
+          aqt install-qt windows desktop ${{ env.QTVERSION }} win32_msvc2019 --outputdir "${{ github.workspace }}\Qt" -m qtwebengine
 
       - name: Detect installed Qt version
         shell: pwsh
@@ -973,7 +980,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}\Qt
-          key: qt-win-msvc2022-arm64-${{ env.QTVERSION }}-all-v4
+          key: qt-win-msvc2022-arm64-${{ env.QTVERSION }}-full-v1
 
       - name: Install Qt from source
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -984,7 +991,7 @@ jobs:
           target: "desktop"
           arch: "win64_msvc2022_arm64"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtwebsockets qtsvg qtmultimedia qtwebengine qtwebchannel qtpositioning"
           aqtversion: "==3.3.*"
 
       - name: Detect installed Qt version
@@ -1043,7 +1050,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/Qt
-          key: qt-wasm-multithread-${{ env.QTVERSION }}-all-v4.4.2
+          key: qt-wasm-multithread-${{ env.QTVERSION }}-full-v1
 
       - name: Install Qt from source wasm
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -1054,7 +1061,7 @@ jobs:
           target: "wasm"
           arch: "wasm_multithread"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtsvg qtmultimedia"
           aqtversion: "==3.3.*"
 
       - name: Install emsdk
@@ -1128,7 +1135,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/Qt
-          key: qt-wasm-multithread-${{ env.QTVERSION }}-all-v4.4.2
+          key: qt-wasm-multithread-${{ env.QTVERSION }}-full-v1
 
       - name: Install Qt from source wasm
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -1139,7 +1146,7 @@ jobs:
           target: "wasm"
           arch: "wasm_multithread"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtsvg qtmultimedia"
           aqtversion: "==3.3.*"
 
       - name: Install emsdk
@@ -1213,7 +1220,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/Qt
-          key: qt-ios-desktop-ios-${{ env.QTVERSION }}-all-v4
+          key: qt-ios-desktop-ios-${{ env.QTVERSION }}-full-v1
 
       - name: Install Qt from source
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -1222,7 +1229,7 @@ jobs:
           version: ${{ env.QTVERSION }}
           target: "desktop"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtwebsockets qtsvg qtmultimedia"
           aqtversion: "==3.3.*"
 
       - name: Install Qt from source ios
@@ -1232,7 +1239,7 @@ jobs:
           version: ${{ env.QTVERSION }}
           target: "ios"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtwebsockets qtsvg qtmultimedia"
           aqtversion: "==3.3.*"
 
       - name: Detect installed Qt version
@@ -1298,7 +1305,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/Qt
-          key: qt-ios-desktop-ios-${{ env.QTVERSION }}-all-v4
+          key: qt-ios-desktop-ios-${{ env.QTVERSION }}-full-v1
 
       - name: Install Qt from source
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -1307,7 +1314,7 @@ jobs:
           version: ${{ env.QTVERSION }}
           target: "desktop"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtwebsockets qtsvg qtmultimedia"
           aqtversion: "==3.3.*"
 
       - name: Install Qt from source ios
@@ -1317,7 +1324,7 @@ jobs:
           version: ${{ env.QTVERSION }}
           target: "ios"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtwebsockets qtsvg qtmultimedia"
           aqtversion: "==3.3.*"
 
       - name: Detect installed Qt version
@@ -1366,7 +1373,7 @@ jobs:
           replacesArtifacts: true
 
   jqtandroid:
-    # needs: all
+    needs: all
     name: JQtide (Android ${{ matrix.arch }})
     runs-on: ubuntu-24.04
     strategy:
@@ -1394,7 +1401,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ github.workspace }}/Qt
-          key: qt-android-${{ matrix.qt_arch }}-${{ env.QTVERSION }}-ndk28b-api35-v4
+          key: qt-android-${{ matrix.qt_arch }}-${{ env.QTVERSION }}-ndk28b-api35-full-v1
 
       - name: Install Qt for Android
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -1405,7 +1412,7 @@ jobs:
           target: "android"
           arch: ${{ matrix.qt_arch }}
           dir: "${{ github.workspace }}"
-          modules: "all"
+          modules: "qt5compat qtwebsockets qtsvg qtmultimedia"
 
       - name: Save Qt Android cache
         if: success() && steps.qt-cache.outputs.cache-hit != 'true'
@@ -1565,7 +1572,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/Qt
-          key: qt-linux-arm64-${{ env.QTVERSION }}-all-v4
+          key: qt-linux-arm64-${{ env.QTVERSION }}-full-v1
 
       - name: Install Qt from source
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -1577,7 +1584,7 @@ jobs:
           target: "desktop"
           arch: "linux_gcc_arm64"
           dir: "${{github.workspace}}"
-          modules: "all"
+          modules: "qt5compat qtwebsockets qtsvg qtmultimedia qtwebengine qtwebchannel qtpositioning"
 
       - name: Detect installed Qt version
         shell: bash

@@ -117,13 +117,15 @@ build_one_arch() {
     done
   fi
 
+  norm_arch="$arch_name"
+  [ "$norm_arch" = "arm64" ] && norm_arch="aarch64"
+
   src_bin=""
   for cand in \
+    "bin/$target_os-$norm_arch/release" \
     "bin/$target_os-$arch_name/release" \
+    "bin/ios-$norm_arch/release" \
     "bin/ios-$arch_name/release" \
-    "bin/ios-x86_64/release" \
-    "bin/ios-aarch64/release" \
-    "bin/ios-arm64/release" \
     "bin/ios-$arch_name/Release-$sdk_name"; do
     if [ -d "$cand" ]; then
       src_bin="$cand"
@@ -191,10 +193,6 @@ case "$TARGET_OS" in
     exit 1
     ;;
 esac
-
-if [ -d Qt ]; then
-  tar -czf "$TARGET_OS-Qt.tar.gz" Qt
-fi
 
 ./clean.l64 || true
 

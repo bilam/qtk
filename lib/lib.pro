@@ -83,22 +83,61 @@ NO_WEBENGINE = $$(NO_WEBENGINE)
   QT -= webenginewidgets webengine
 }
 
+# export JQTSLIM before qmake
+JQTSLIM = $$(JQTSLIM)
 # export JQTFAT before qmake
 JQTFAT = $$(JQTFAT)
-!isEmpty(JQTFAT): error(both FAT and SLIM defined)
-message(building slim jqt)
-QT -= multimedia multimediawidgets quick qml quickwidgets webengine webenginewidgets webkit webkitwidgets
+!isEmpty(JQTSLIM) {
+  !isEmpty(JQTFAT): error(both FAT and SLIM defined)
+  message(building slim jqt)
+  QT -= multimedia multimediawidgets quick qml quickwidgets webengine webenginewidgets webkit webkitwidgets
+}
 
-message(original arch $$QMAKE_HOST.arch)
+message(original arch $$QMAKE_TARGET.arch (host $$QMAKE_HOST.arch))
 wasm|emscripten {
   contains(QMAKE_TARGET.arch, wasm64) {
     QMAKE_TARGET.arch = wasm64
   } else {
     QMAKE_TARGET.arch = wasm32
   }
-} else {
+} else:ios {
+  # Prefer explicit target arch over host arch (important for iOS device vs simulator)
+  !isEmpty(QMAKE_APPLE_DEVICE_ARCHS) {
+    contains(QMAKE_APPLE_DEVICE_ARCHS, x86_64):!contains(QMAKE_APPLE_DEVICE_ARCHS, arm64) {
+      QMAKE_TARGET.arch = x86_64
+    } else: contains(QMAKE_APPLE_DEVICE_ARCHS, arm64):!contains(QMAKE_APPLE_DEVICE_ARCHS, x86_64) {
+      QMAKE_TARGET.arch = arm64
+    }
+  } else: !isEmpty(QMAKE_TARGET_ARCH) {
+    QMAKE_TARGET.arch = $$QMAKE_TARGET_ARCH
+  } else: contains(CONFIG, x86_64):!contains(CONFIG, arm64) {
+    QMAKE_TARGET.arch = x86_64
+  } else: contains(CONFIG, arm64):!contains(CONFIG, x86_64) {
+    QMAKE_TARGET.arch = arm64
+  } else: contains(QMAKE_MAC_SDK, iphonesimulator) {
+    QMAKE_TARGET.arch = $$QMAKE_HOST.arch
+  } else {
+    QMAKE_TARGET.arch = arm64
+  }
+} else:macx {
+  # Prefer explicit single target arch over host arch
+  contains(QMAKE_APPLE_DEVICE_ARCHS, x86_64):!contains(QMAKE_APPLE_DEVICE_ARCHS, arm64) {
+    QMAKE_TARGET.arch = x86_64
+  } else: contains(QMAKE_APPLE_DEVICE_ARCHS, arm64):!contains(QMAKE_APPLE_DEVICE_ARCHS, x86_64) {
+    QMAKE_TARGET.arch = arm64
+  } else: !isEmpty(QMAKE_TARGET_ARCH) {
+    QMAKE_TARGET.arch = $$QMAKE_TARGET_ARCH
+  } else: contains(CONFIG, x86_64):!contains(CONFIG, arm64) {
+    QMAKE_TARGET.arch = x86_64
+  } else: contains(CONFIG, arm64):!contains(CONFIG, x86_64) {
+    QMAKE_TARGET.arch = arm64
+  } else: isEmpty(QMAKE_TARGET.arch) {
+    QMAKE_TARGET.arch = $$QMAKE_HOST.arch
+  }
+} else:isEmpty(QMAKE_TARGET.arch) {
   QMAKE_TARGET.arch = $$QMAKE_HOST.arch
 }
+
 linux-g++-32: QMAKE_TARGET.arch = x86
 linux-g++-64: QMAKE_TARGET.arch = x86_64
 win32-clang*: QMAKE_TARGET.arch = x86_64
@@ -116,19 +155,6 @@ JQT_ARCH = $$(JQT_ARCH)
 !android {
   contains(QMAKESPEC, "arm-linux-gnueabihf")|contains(QMAKE_CXX, "arm-linux-gnueabihf")|contains(QMAKE_CC, "arm-linux-gnueabihf"): QMAKE_TARGET.arch = armv6l
   equals(QMAKE_TARGET.arch, "armhf")|contains(QMAKE_TARGET.arch, "armv6")|contains(QMAKE_TARGET.arch, "armv7"): QMAKE_TARGET.arch = armv6l
-
-  # In armhf chroots on aarch64 hosts, QMAKE_HOST.arch can report aarch64
-  contains(QMAKESPEC, "arm-linux-gnueabihf")|contains(QMAKE_CXX, "arm-linux-gnueabihf")|contains(QMAKE_TARGET.arch, "armv6")|contains(QMAKE_TARGET.arch, "armhf") {
-    QMAKE_TARGET.arch = armv6l
-  }
-}
-
-# normalization rules
-equals(QMAKE_TARGET.arch , i686): QMAKE_TARGET.arch = x86
-equals(QMAKE_TARGET.arch , amd64): QMAKE_TARGET.arch = x86_64
-equals(QMAKE_TARGET.arch , arm64): QMAKE_TARGET.arch = aarch64
-!android {
-  equals(QMAKE_TARGET.arch , armv7l): QMAKE_TARGET.arch = armv6l
 }
 
 android: QT -= printsupport
@@ -160,6 +186,16 @@ android {
       QMAKE_TARGET.arch = aarch64
     }
   }
+}
+
+# Normalization rules
+equals(QMAKE_TARGET.arch, i386)|equals(QMAKE_TARGET.arch, i686): QMAKE_TARGET.arch = x86
+equals(QMAKE_TARGET.arch, amd64): QMAKE_TARGET.arch = x86_64
+equals(QMAKE_TARGET.arch, arm64)|equals(QMAKE_TARGET.arch, arm64-v8a): QMAKE_TARGET.arch = aarch64
+android {
+  equals(QMAKE_TARGET.arch, armeabi-v7a)|equals(QMAKE_TARGET.arch, armv7a)|equals(QMAKE_TARGET.arch, armv7): QMAKE_TARGET.arch = armv7l
+} else {
+  equals(QMAKE_TARGET.arch, armhf)|equals(QMAKE_TARGET.arch, armv6)|equals(QMAKE_TARGET.arch, armv7)|equals(QMAKE_TARGET.arch, armv7a)|equals(QMAKE_TARGET.arch, armv7l): QMAKE_TARGET.arch = armv6l
 }
 message(adjusted arch $$QMAKE_TARGET.arch)
 
@@ -212,7 +248,12 @@ MOC_DIR = $$BUILDROOT/moc
 RCC_DIR = $$BUILDROOT/rcc
 UI_DIR = $$BUILDROOT/ui
 
-macx:CONFIG += c++11 x86_64 arm64
+macx {
+  CONFIG += c++11
+  !contains(CONFIG, x86_64):!contains(CONFIG, arm64):isEmpty(QMAKE_APPLE_DEVICE_ARCHS) {
+    CONFIG += x86_64 arm64
+  }
+}
 win32:CONFIG += dll console
 win32-msvc*:DEFINES += _CRT_SECURE_NO_WARNINGS
 win32-arm64*:DEFINES += _CRT_SECURE_NO_WARNINGS
@@ -525,7 +566,7 @@ win32-msvc*:QMAKE_CXXFLAGS += -WX -wd4996 -wd4267 -wd4189 -wd4101 -wd4834
 win32-arm64*:QMAKE_CXXFLAGS += -WX -wd4996 -wd4267 -wd4189 -wd4101 -wd4834
 win32-clang-msvc:QMAKE_CXXFLAGS += -WX
 !win32-*:QMAKE_CXXFLAGS_WARN_ON += -Wno-unused-result
-macx:QMAKE_APPLE_DEVICE_ARCHS = x86_64 arm64
+macx:isEmpty(QMAKE_APPLE_DEVICE_ARCHS):!contains(CONFIG, x86_64):!contains(CONFIG, arm64):QMAKE_APPLE_DEVICE_ARCHS = x86_64 arm64
 macx:QMAKE_CXXFLAGS += -Wno-implicit-function-declaration
 macx:QMAKE_CXXFLAGS_WARN_ON += -Wno-unused-private-field
 macx:QMAKE_RPATHDIR += @executable_path/../Qt/Frameworks
